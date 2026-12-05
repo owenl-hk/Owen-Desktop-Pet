@@ -46,9 +46,9 @@
     var im = new Image(); im.src = '/cat/' + m + '.webp'; im.alt = 'Cat, ' + m;
     cat.appendChild(im); imgs[m] = im;
   });
-  // blink overlays reuse the half-closed (chill) and closed (sleepy) frames; they line up with the base frames
-  function overlay(src) { var im = new Image(); im.src = src; im.className = 'blink'; im.alt = ''; cat.appendChild(im); return im; }
-  var blinkHalf = overlay('/cat/chill.webp'), blinkShut = overlay('/cat/sleepy.webp');
+  // Blink overlays are copies of the base cat where only the eyes are changed, so nothing else shimmers.
+  function overlay(name) { var im = new Image(); im.src = '/cat/' + name + '.webp'; im.className = 'blink'; im.alt = ''; cat.appendChild(im); return im; }
+  var sHalf = overlay('blink-staring-half'), sShut = overlay('blink-staring-closed'), cShut = overlay('blink-chill-closed');
 
   var serverMood = 'chill', local = null, lastLamp = null, spoken = null, spokenAt = 0;
   function shown() { return local || serverMood; }
@@ -69,16 +69,13 @@
   es.onerror = function () { link.className = 'link'; };
 
   // blink now and then, only when the eyes are open or half open
+  // A blink: the lid closes a little, closes fully, then opens. Each step fades, so it is smooth.
   function setBlink(im, on) { im.className = on ? 'blink on' : 'blink'; }
-  // A blink is the eyelid closing a little, closing fully, then opening again, all eased.
-  function lid(half, shut, ms) { setTimeout(function () { setBlink(blinkHalf, half); setBlink(blinkShut, shut); }, ms); }
+  function step(list, ms) { setTimeout(function () { setBlink(sHalf, list.indexOf('sh') > -1); setBlink(sShut, list.indexOf('ss') > -1); setBlink(cShut, list.indexOf('cs') > -1); }, ms); }
   function blink() {
     var m = shown();
-    if (m === 'staring') {          // eyes wide: half, closed, half, open
-      lid(true, false, 0); lid(true, true, 110); lid(true, true, 190); lid(true, false, 260); lid(false, false, 380);
-    } else if (m === 'chill') {     // eyes already half closed: closed, open
-      lid(false, true, 0); lid(false, true, 150); lid(false, false, 230);
-    }
+    if (m === 'staring') { step(['sh'], 0); step(['ss'], 90); step(['ss'], 170); step(['sh'], 230); step([], 330); }
+    else if (m === 'chill') { step(['cs'], 0); step(['cs'], 140); step([], 240); }
   }
   (function loopBlink() { setTimeout(function () { blink(); if (Math.random() < 0.2) setTimeout(blink, 650); loopBlink(); }, 2800 + Math.random() * 3600); })();
 

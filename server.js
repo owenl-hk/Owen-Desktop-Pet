@@ -12,6 +12,8 @@ const LAMP = ir.BUTTONS;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.task': 'application/octet-stream', '.webp': 'image/webp' };
 
 const state = { mood: 'chill', lastLamp: null, attention: null, say: null };
+let baseMood = 'chill';      // the lasting mood; taps and holds are brief and return to it
+let transientId = 0;
 const MEDIAPIPE = path.join(__dirname, 'node_modules', '@mediapipe', 'tasks-vision');
 const clients = new Set();
 
@@ -55,13 +57,14 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, state);
 
   if (req.method === 'POST' && url.pathname === '/api/mood') {
-    const { mood, revert } = await readBody(req);   // revert: optional ms, then go back to the old mood
+    const { mood, revert } = await readBody(req);   // revert: optional ms; the cat then goes back to its lasting mood
     if (!MOODS.includes(mood)) return json(res, 400, { error: 'mood must be one of ' + MOODS.join(', ') });
-    const before = state.mood;
+    const id = ++transientId;
     state.mood = mood;
+    if (!(Number(revert) > 0)) baseMood = mood;
     broadcast();
     if (Number(revert) > 0) {
-      setTimeout(() => { if (state.mood === mood) { state.mood = before; broadcast(); } }, Math.min(Number(revert), 30000));
+      setTimeout(() => { if (id === transientId) { state.mood = baseMood; broadcast(); } }, Math.min(Number(revert), 30000));
     }
     return json(res, 200, state);
   }

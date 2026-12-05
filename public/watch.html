@@ -46,6 +46,9 @@
       <button class="primary" id="talk">Talk to the cat</button>
       <button id="hangup" style="display:none">End chat</button>
       <p class="small" id="talkStatus">Uses your microphone. The cat answers out loud.</p>
+      <div id="meterWrap" style="display:none"><div class="small">Mic level (should move when you talk):</div><div style="height:8px;background:#4a3427;border-radius:4px;overflow:hidden"><div id="meter" style="height:8px;width:0;background:#8fd16f"></div></div></div>
+      <p class="small" id="heard" style="min-height:20px"></p>
+      <form id="typeForm" style="display:none;gap:8px"><input id="typeBox" placeholder="Or type to the cat…" style="flex:1;padding:9px;border-radius:10px;border:0"><button>Send</button></form>
       <p class="small">Demo backup, if the camera misbehaves:</p>
       <button id="simdrift">Simulate drift</button>
       <button id="simfocus">Simulate focus</button>
@@ -198,17 +201,25 @@ $('talk').onclick = async () => {
         set_lamp: async ({ action }) => { if (LAMPS.includes(action)) { lampNow = action; await post('/api/lamp', { action }); } return 'ok'; },
         set_mood: async ({ mood }) => { if (MOODS.includes(mood)) await post('/api/mood', { mood, revert: 5000 }); return 'ok'; },
       },
-      onMessage: ({ message, source }) => { if (source === 'ai') post('/api/say', { text: message }); },
+      onMessage: ({ message, source }) => {
+        if (source === 'ai') post('/api/say', { text: message });
+        else $('heard').textContent = 'You said: ' + message;
+      },
       onModeChange: ({ mode }) => { talkStatus.textContent = mode === 'speaking' ? 'The cat is talking…' : 'Listening. Say something.'; },
-      onDisconnect: () => { talkStatus.textContent = 'Chat ended.'; $('hangup').style.display = 'none'; $('talk').style.display = ''; convo = null; },
+      onDisconnect: () => { clearInterval(window.__meter); $('meterWrap').style.display = 'none'; $('typeForm').style.display = 'none'; talkStatus.textContent = 'Chat ended.'; $('hangup').style.display = 'none'; $('talk').style.display = ''; convo = null; },
       onError: (e) => { talkStatus.textContent = 'Voice problem: ' + (e && e.message ? e.message : e); },
     });
+    window.__convo = convo;
+    $('meterWrap').style.display = ''; $('typeForm').style.display = 'flex';
+    clearInterval(window.__meter);
+    window.__meter = setInterval(() => { try { $('meter').style.width = Math.min(100, Math.round(convo.getInputVolume() * 300)) + '%'; } catch (e) {} }, 150);
     $('talk').style.display = 'none'; $('hangup').style.display = '';
     talkStatus.textContent = 'Listening. Say something.';
   } catch (e) {
     talkStatus.textContent = 'Could not start: ' + e.message;
   }
 };
+$('typeForm').onsubmit = (e) => { e.preventDefault(); const t = $('typeBox').value.trim(); if (t && convo) { convo.sendUserMessage(t); $('heard').textContent = 'You typed: ' + t; $('typeBox').value = ''; } };
 $('hangup').onclick = async () => { if (convo) await convo.endSession(); };
 
 setup().catch((e) => { loadEl.textContent = 'Camera or model problem: ' + e.message; post('/api/attention', { status: 'error', reason: String(e.message).slice(0, 40) }); });
