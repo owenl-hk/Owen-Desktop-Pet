@@ -1129,17 +1129,17 @@ function chatLampPreview(d) {
 function chatPage() {
   if (isLive()) return liveChatPage();
   const d = device("skyshade_bedroom");
-  return `${heading("A home that listens.", "Small requests. More comfortable moments.")}<div class="chat-layout"><section class="chat-shell" aria-label="Skyshade assistant"><div class="chat-header"><span class="device-icon">${icon("spark")}</span><div><strong>Ukkei assistant</strong><small>Bedroom Skyshade · Built-in demo parser</small></div><button class="text-link" style="margin-left:auto" data-action="clear-chat">Clear chat</button></div><div class="messages" role="log" aria-label="Chat messages" aria-live="polite">${state.messages.length ? state.messages.map(messageMarkup).join("") : `<div class="message"><div class="bubble">Hello, make yourself at home.<br><br>I can turn your bedroom Skyshade on or off, change the brightness, warmth or colour, and set a schedule. What feels right?</div><small>Ukkei · Demo, not a connected LLM</small></div>`}${busy ? '<div class="message"><div class="bubble">Checking your request…</div></div>' : ""}${chatLampPreview(d)}</div><div class="prompts">${["Make it warm orange", "Set brightness to 65%", "Dim the bedroom at 10", "Unlock the front door"].map((p) => `<button data-prompt="${esc(p)}" ${busy ? "disabled" : ""}>${esc(p)}</button>`).join("")}</div><form class="chat-form" id="chat-form"><input name="message" placeholder="Ask about your bedroom light…" autocomplete="off" maxlength="1200" aria-label="Message to Ukkei" required ${busy ? "disabled" : ""}><button type="submit" aria-label="Send message" ${busy ? "disabled" : ""}>${icon("send")}</button></form><p class="chat-disclaimer">Only allowlisted light tools can run. No real devices or paid AI are connected.</p></section><aside class="chat-side"><section class="panel assistant-light"><h2>Your Skyshade, right now.</h2>${deviceCard(d)}<div class="light-display" style="min-height:110px;--light-color:${esc(d.color)};--light-opacity:${d.on ? d.brightness / 100 : 0}"><div class="glow"></div>${icon("light", "big-bulb")}</div><button class="btn secondary small wide" data-action="undo" ${!state.undo ? "disabled" : ""}>${icon("undo")} Undo last change</button></section><section class="panel" style="margin-top:18px"><div class="panel-head"><h2>Coming up</h2>${icon("clock")}</div>${scheduleItems("skyshade_bedroom")}<p class="hint">One-off schedules · ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}<br>Runs while open; catches up on reopening.</p></section></aside></div>`;
+  return `${heading("A home that listens.", "Small requests. More comfortable moments.")}<div class="chat-layout"><section class="chat-shell" aria-label="Skyshade assistant"><div class="chat-header"><span class="device-icon">${icon("spark")}</span><div><strong>Ukkei assistant</strong><small>Bedroom Skyshade, desk lamp and cat · Built-in demo parser</small></div><button class="text-link" style="margin-left:auto" data-action="clear-chat">Clear chat</button></div><div class="messages" role="log" aria-label="Chat messages" aria-live="polite">${state.messages.length ? state.messages.map(messageMarkup).join("") : `<div class="message"><div class="bubble">Hello, make yourself at home.<br><br>I can turn your bedroom Skyshade on or off, change the brightness, warmth or colour, and set a schedule. What feels right?</div><small>Ukkei · Demo, not a connected LLM</small></div>`}${busy ? '<div class="message"><div class="bubble">Checking your request…</div></div>' : ""}${chatLampPreview(d)}</div><div class="prompts">${["Make it warm orange", "Set brightness to 65%", "I'm distracted", "Start a focus session"].map((p) => `<button data-prompt="${esc(p)}" ${busy ? "disabled" : ""}>${esc(p)}</button>`).join("")}</div><form class="chat-form" id="chat-form"><input name="message" placeholder="Ask about your bedroom light, desk or cat…" autocomplete="off" maxlength="1200" aria-label="Message to Ukkei" required ${busy ? "disabled" : ""}><button type="submit" aria-label="Send message" ${busy ? "disabled" : ""}>${icon("send")}</button></form><p class="chat-disclaimer">Only allowlisted light tools can run. No real devices or paid AI are connected.</p></section><aside class="chat-side"><section class="panel assistant-light"><h2>Your Skyshade, right now.</h2>${deviceCard(d)}<div class="light-display" style="min-height:110px;--light-color:${esc(d.color)};--light-opacity:${d.on ? d.brightness / 100 : 0}"><div class="glow"></div>${icon("light", "big-bulb")}</div><button class="btn secondary small wide" data-action="undo" ${!state.undo ? "disabled" : ""}>${icon("undo")} Undo last change</button></section><section class="panel" style="margin-top:18px"><div class="panel-head"><h2>Coming up</h2>${icon("clock")}</div>${scheduleItems("skyshade_bedroom")}<p class="hint">One-off schedules · ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}<br>Runs while open; catches up on reopening.</p></section></aside></div>`;
 }
 function liveChatPage() {
   const d = visibleDevice(device("skyshade_bedroom"));
   return `${heading("A home that listens.", "Your real bedroom SkyShade, connected through Home Assistant.")}
     <div class="chat-layout"><section class="chat-shell" aria-label="Skyshade assistant">
-    <div class="chat-header"><span class="device-icon">${icon("spark")}</span><div><strong>Ukkei assistant</strong><small>Real SkyShade · Built-in parser</small></div><button class="text-link" style="margin-left:auto" data-action="clear-chat">Clear chat</button></div>
+    <div class="chat-header"><span class="device-icon">${icon("spark")}</span><div><strong>Ukkei assistant</strong><small>Real SkyShade, desk lamp and cat · Built-in parser</small></div><button class="text-link" style="margin-left:auto" data-action="clear-chat">Clear chat</button></div>
     <div class="messages" role="log" aria-label="Chat messages" aria-live="polite">${liveMessages.length ? liveMessages.map(messageMarkup).join("") : '<div class="message"><div class="bubble">Your bedroom SkyShade is connected. Ask me to turn it on or off, or change its brightness, warmth or colour.</div><small>Ukkei · Live SkyShade</small></div>'}${busy ? '<div class="message"><div class="bubble">Checking your real lamp…</div></div>' : ""}${chatLampPreview(d)}</div>
-    <div class="prompts">${["Set brightness to 40%", "Turn on the bedroom light", "Turn off the bedroom light", "Make it warm orange"].map((p) => `<button data-prompt="${esc(p)}" ${busy || liveError ? "disabled" : ""}>${esc(p)}</button>`).join("")}</div>
-    <form class="chat-form" id="chat-form"><input name="message" placeholder="Ask about your real bedroom light…" autocomplete="off" maxlength="1200" aria-label="Message to Ukkei" required ${busy || liveError ? "disabled" : ""}><button type="submit" aria-label="Send message" ${busy || liveError ? "disabled" : ""}>${icon("send")}</button></form>
-    <p class="chat-disclaimer">Only the approved bedroom SkyShade can change. For a sleep timer, use Live Home. Other schedules and Undo stay in Demo.</p></section>
+    <div class="prompts">${["Set brightness to 40%", "Turn on the bedroom light", "I'm distracted", "Start a focus session"].map((p) => `<button data-prompt="${esc(p)}" ${busy || liveError ? "disabled" : ""}>${esc(p)}</button>`).join("")}</div>
+    <form class="chat-form" id="chat-form"><input name="message" placeholder="Ask about your bedroom light, desk or cat…" autocomplete="off" maxlength="1200" aria-label="Message to Ukkei" required ${busy || liveError ? "disabled" : ""}><button type="submit" aria-label="Send message" ${busy || liveError ? "disabled" : ""}>${icon("send")}</button></form>
+    <p class="chat-disclaimer">Only the approved bedroom SkyShade and the five desk lamp buttons can change. For a sleep timer, use Live Home. Other schedules and Undo stay in Demo.</p></section>
     <aside class="chat-side"><section class="panel assistant-light"><h2>Your real SkyShade, right now.</h2>${deviceCard(d)}${lightControls(d)}<p class="hint">State from Home Assistant. Live activity stays in this tab.</p></section></aside></div>`;
 }
 function messageMarkup(m) {
@@ -1861,8 +1861,32 @@ function applyTool(v) {
   }
   return "";
 }
+// One chat for the whole home: desk and cat requests go to the desk route, light requests to the SkyShade assistant.
+const DESK_WORDS = /\b(desk|lamp|cat|kitty|focus|focusing|focused|distract\w*|session|studying|study|revis\w*|homework|procrastinat\w*|tell me off|scold|watch me|i'?m done|i am done)\b|tiktok|youtube|instagram|scroll/i;
+const isDeskIntent = (m) => DESK_WORDS.test(m) && !/\b(bedroom|skyshade|sky shade)\b/i.test(m);
+async function sendDeskChat(message) {
+  const add = (role, content) => {
+    const m = { role, content, at: Date.now() };
+    if (isLive()) liveMessages.push({ ...m, live: true });
+    else { state.messages.push(m); state.messages = state.messages.slice(-80); save(); }
+  };
+  add("user", message);
+  busy = true;
+  render();
+  let reply;
+  try {
+    const res = await fetch("/api/desk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message }), signal: AbortSignal.timeout(25000) });
+    reply = (await res.json()).reply || "Something went wrong with the desk.";
+  } catch {
+    reply = "I could not reach the desk. Is the cat server running?";
+  }
+  add("assistant", reply);
+  busy = false;
+  render();
+}
 async function sendChat(message) {
   if (busy || !String(message).trim()) return;
+  if (isDeskIntent(String(message))) return sendDeskChat(String(message).trim());
   if (isLive()) return sendLiveChat(String(message).trim());
   message = String(message).trim();
   if (/^undo[.!]?$/i.test(message)) {
