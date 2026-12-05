@@ -51,6 +51,14 @@ function focusView() {
     events: focus.events.slice(-6), history: focus.history.slice(-5).reverse(),
   };
 }
+// A session started from chat or the Ukkei page needs the camera page. If it is not already reporting, open it on this Mac (background tab).
+let watcherOpenedAt = 0;
+function openWatcher() {
+  const live = state.attention && Date.now() - state.attention.at < 4000 && state.attention.status !== 'error';
+  if (live || process.platform !== 'darwin' || Date.now() - watcherOpenedAt < 30000) return;
+  watcherOpenedAt = Date.now();
+  require('child_process').execFile('open', ['-g', '-a', 'Google Chrome', `http://localhost:${PORT}/watch`], (e) => { if (e) console.log('could not open the watcher:', e.message); });
+}
 function focusEnd() {
   if (!focus.active) return;
   const total = focus.focusedMs + focus.driftMs + focus.lostMs;
@@ -141,6 +149,7 @@ const server = http.createServer(async (req, res) => {
       if (action === 'start' && !focus.active) {
         Object.assign(focus, { active: true, startedAt: Date.now(), focusedMs: 0, driftMs: 0, lostMs: 0, distractions: 0, events: [], lastAt: 0 });
         focus.events.push({ at: Date.now(), text: 'Focus session started' });
+        openWatcher();
       } else if (action === 'stop') { focusEnd(); }
       else if (action === 'distracted') {   // the person said so (voice or Ukkei chat): counts like a camera-seen distraction
         if (focus.active) { focus.distractions++; focus.events.push({ at: Date.now(), text: 'You said you were distracted' }); }

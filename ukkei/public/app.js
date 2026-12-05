@@ -1197,8 +1197,7 @@ function pollFocus() {
     const b = e.target.closest("[data-focus]");
     if (!b) return;
     b.disabled = true;
-    // Starting a session also opens the camera watcher, unless it is already running.
-    if (b.dataset.focus === "start" && !b.dataset.watching) window.open(`${catBase()}/watch`, "catwatch");
+    // The cat server opens the camera watcher itself when a session starts and none is running.
     await fetch("/api/desk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ focus: b.dataset.focus }) }).catch(() => {});
     tick();
   });
@@ -1862,8 +1861,8 @@ function applyTool(v) {
   return "";
 }
 // One chat for the whole home: desk and cat requests go to the desk route, light requests to the SkyShade assistant.
-const DESK_WORDS = /\b(desk|lamp|cat|kitty|focus|focusing|focused|distract\w*|session|studying|study|revis\w*|homework|procrastinat\w*|tell me off|scold|watch me|i'?m done|i am done)\b|tiktok|youtube|instagram|scroll/i;
-const isDeskIntent = (m) => DESK_WORDS.test(m) && !/\b(bedroom|skyshade|sky shade)\b/i.test(m);
+const DESK_WORDS = /\b(desk|cat|kitty|focus|focusing|focused|distract\w*|session|studying|study|revis\w*|homework|procrastinat\w*|tell me off|scold|watch me|i'?m done|i am done)\b|tiktok|youtube|instagram|scroll/i;
+const isDeskIntent = (m) => DESK_WORDS.test(m) && !/\b(bedroom|skyshade|sky shade|reading|living room|kitchen|ceiling|floor|hallway)\b/i.test(m);
 async function sendDeskChat(message) {
   const add = (role, content) => {
     const m = { role, content, at: Date.now() };
