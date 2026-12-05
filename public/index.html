@@ -9,6 +9,7 @@
 <title>Desk cat</title>
 <style>
   :root { --bg:#241812; --text:#f3e8d6; }
+  #stage { touch-action: none; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
     font-family: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif; overflow:hidden; }
@@ -95,16 +96,34 @@
     return fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
   }
   // tap: happy. Hold: belly rub.
-  var holdTimer = null, held = false;
-  stage.addEventListener('pointerdown', function () {
-    held = false;
-    holdTimer = setTimeout(function () { held = true; post('/api/mood', { mood:'belly', revert:3200 }); }, 600);
+  // Petting: a tap is happy. Rubbing (stroking back and forth a few times) is the belly-rub mood and stays while you keep going.
+  var down = false, moved = 0, lx = 0, ly = 0, lastSign = 0, segLen = 0, strokes = [], rubbing = false, rubPostedAt = 0;
+  stage.addEventListener('pointerdown', function (e) {
+    down = true; moved = 0; lx = e.clientX; ly = e.clientY; lastSign = 0; segLen = 0; strokes = []; rubbing = false;
+    try { stage.setPointerCapture(e.pointerId); } catch (x) {}
   });
-  stage.addEventListener('pointerup', function () {
-    clearTimeout(holdTimer);
-    if (!held) post('/api/mood', { mood:'happy', revert:2500 });
+  stage.addEventListener('pointermove', function (e) {
+    if (!down) return;
+    var dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
+    var v = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (Math.abs(v) < 1) return;
+    var sgn = v > 0 ? 1 : -1, now = Date.now();
+    if (lastSign === 0) lastSign = sgn;
+    if (sgn === lastSign) segLen += Math.abs(v);
+    else { if (segLen >= 20) strokes.push(now); lastSign = sgn; segLen = Math.abs(v); }
+    strokes = strokes.filter(function (t) { return now - t < 1800; });
+    if (strokes.length >= 3) {
+      rubbing = true;
+      if (now - rubPostedAt > 2400) { rubPostedAt = now; post('/api/mood', { mood: 'belly', revert: 3200 }); }
+    }
   });
-  stage.addEventListener('pointerleave', function () { clearTimeout(holdTimer); });
+  function lift() {
+    if (!down) return; down = false;
+    if (!rubbing && moved < 24) post('/api/mood', { mood: 'happy', revert: 2500 });
+  }
+  stage.addEventListener('pointerup', lift);
+  stage.addEventListener('pointercancel', function () { down = false; });
   render();
 </script>
 </body>
