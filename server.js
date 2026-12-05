@@ -25,6 +25,11 @@ async function syncBulb(color) {
   state.bulbOk = false;
   return false;
 }
+// Phones on the same wifi (private addresses) may start and stop a focus session from the pet page. Nothing else.
+function lanDevice(req) {
+  const p = (req.socket.remoteAddress || '').replace('::ffff:', '').split('.').map(Number);
+  return p.length === 4 && (p[0] === 10 || (p[0] === 192 && p[1] === 168) || (p[0] === 172 && p[1] >= 16 && p[1] <= 31));
+}
 function tailnetOk(req) {
   const a = (req.socket.remoteAddress || '').replace('::ffff:', '');
   const p = a.split('.').map(Number);
@@ -37,7 +42,7 @@ const MOODS = ['chill', 'angry', 'staring', 'sleepy', 'yawn', 'happy', 'startled
 const LAMP = ir.BUTTONS;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.task': 'application/octet-stream', '.webp': 'image/webp', '.mp3': 'audio/mpeg' };
 
-const state = { mood: 'chill', lastLamp: null, attention: null, say: null };
+const state = { mood: 'chill', lastLamp: null, attention: null, say: null, focusActive: false, focusStartedAt: null };
 // Focus session: the Ukkei app starts and stops it, the camera page fills it in from attention reports.
 const focus = { active: false, startedAt: null, focusedMs: 0, driftMs: 0, lostMs: 0, distractions: 0, events: [], lastAt: 0, history: [] };
 function focusView() {
@@ -146,13 +151,14 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/focus') {
     if (req.method === 'GET') { res.setHeader('Access-Control-Allow-Origin', '*'); return json(res, 200, focusView()); }
     if (req.method === 'POST') {
-      if (!local && !remoteOk) { res.writeHead(403, { 'Content-Type': 'text/plain' }); return res.end('This only works on the computer running the cat.'); }
+      if (!local && !remoteOk && !lanDevice(req)) { res.writeHead(403, { 'Content-Type': 'text/plain' }); return res.end('This only works on the computer running the cat.'); }
       const { action } = await readBody(req);
       if (action === 'start' && !focus.active) {
         Object.assign(focus, { active: true, startedAt: Date.now(), focusedMs: 0, driftMs: 0, lostMs: 0, distractions: 0, events: [], lastAt: 0 });
         focus.events.push({ at: Date.now(), text: 'Focus session started' });
+        state.focusActive = true; state.focusStartedAt = focus.startedAt; broadcast();
         openWatcher();
-      } else if (action === 'stop') { focusEnd(); }
+      } else if (action === 'stop') { focusEnd(); state.focusActive = false; state.focusStartedAt = null; broadcast(); }
       else if (action === 'distracted') {   // the person said so (voice or Ukkei chat): counts like a camera-seen distraction
         if (focus.active) { focus.distractions++; focus.events.push({ at: Date.now(), text: 'You said you were distracted' }); }
       }
