@@ -29,7 +29,7 @@
     b.onclick = function () { post('/api/mood', { mood: m }); };
     document.getElementById('moods').appendChild(b);
   });
-  ['dim','power','bright'].forEach(function (a) {
+  ['dim','power','bright','red','white'].forEach(function (a) {
     var b = document.createElement('button'); b.textContent = a;
     b.onclick = function () { post('/api/lamp', { action: a }); };
     document.getElementById('lamp').appendChild(b);

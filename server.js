@@ -3,11 +3,12 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const ir = require('./ir');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const MOODS = ['chill', 'angry', 'staring', 'sleepy'];
-const LAMP = ['power', 'bright', 'dim'];
+const LAMP = ir.BUTTONS;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp4': 'video/mp4' };
 
 const state = { mood: 'chill', lastLamp: null };
@@ -56,9 +57,11 @@ const server = http.createServer(async (req, res) => {
     const { action } = await readBody(req);
     if (!LAMP.includes(action)) return json(res, 400, { error: 'action must be one of ' + LAMP.join(', ') });
     state.lastLamp = action;
-    console.log('lamp:', action, '(IR not wired yet, nothing sent)');
+    let sent = false, error = null;
+    try { await ir.send(action); sent = true; }
+    catch (e) { error = e.message; console.log('lamp send failed:', e.message); }
     broadcast();
-    return json(res, 200, { ...state, sent: false });
+    return json(res, sent ? 200 : 502, { ...state, sent, error });
   }
 
   // static files
@@ -73,6 +76,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
+  ir.open().then(() => console.log('IR hub ready')).catch((e) => console.log('IR hub not found:', e.message));
   console.log(`Cat server on port ${PORT}`);
   console.log(`  Mac:   http://localhost:${PORT}/control`);
   for (const list of Object.values(os.networkInterfaces()))

@@ -21,6 +21,9 @@
   .row button { flex:1; height:64px; border:0; border-radius:20px; font:inherit; font-size:20px; font-weight:700;
     background:#3a2a20; color:var(--text); transition:transform .08s, background .15s; }
   .row button:active { transform:scale(.96); background:var(--lamp); color:var(--bg); }
+  .row2 { padding-top:0; }
+  .row button.red { background:#7a2420; }
+  .row button.white { background:#d9d3c7; color:#241812; }
   .row button.power { background:var(--lamp); color:var(--bg); }
   .link { position:absolute; top:10px; right:12px; width:12px; height:12px; border-radius:50%; background:#c0392b; z-index:2; }
   .link.up { background:#6bbf59; }
@@ -40,6 +43,10 @@
   <button data-lamp="dim">Dim</button>
   <button data-lamp="power" class="power">Lamp</button>
   <button data-lamp="bright">Bright</button>
+</div>
+<div class="row row2">
+  <button data-lamp="red" class="red">Red focus</button>
+  <button data-lamp="white" class="white">White focus</button>
 </div>
 <script>
   var LINES = { chill:'Chilling. Carry on.', angry:'Lock in. Now.', staring:'I am watching you.', sleepy:'Wake me when you are done.' };

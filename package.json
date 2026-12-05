@@ -1,1 +1,1 @@
-{ "name": "owen-desktop-pet", "version": "0.1.0", "private": true, "scripts": { "start": "node server.js" } }
+{"name":"owen-desktop-pet","version":"0.1.0","private":true,"scripts":{"start":"node server.js"},"dependencies":{"serialport":"^13.0.0"}}
