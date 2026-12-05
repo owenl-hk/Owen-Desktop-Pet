@@ -2,6 +2,8 @@
 // Ukkei's SkyShade code is untouched. This is a separate, fixed list of five lamp buttons
 // that the cat server presses on the real desk lamp through the ESP32 IR board.
 const CAT_URL = process.env.CAT_URL || "http://localhost:3000";
+// When Ukkei runs on another computer (the Windows PC), the cat server wants this secret. Set CAT_TOKEN in live.env, never in code.
+const CAT_HEADERS = process.env.CAT_TOKEN ? { "X-Cat-Token": process.env.CAT_TOKEN } : {};
 const ACTIONS = ["power", "bright", "dim", "red", "white"];
 
 const REPLIES = {
@@ -25,7 +27,7 @@ export function parseDesk(message) {
 // Focus sessions live on the cat server; Ukkei starts and stops them and reads the score.
 export async function focusStatus() {
   try {
-    const res = await fetch(`${CAT_URL}/api/focus`, { signal: AbortSignal.timeout(4000) });
+    const res = await fetch(`${CAT_URL}/api/focus`, { headers: CAT_HEADERS, signal: AbortSignal.timeout(4000) });
     return { online: true, ...(await res.json()) };
   } catch {
     return { online: false };
@@ -35,12 +37,12 @@ async function focusCommand(action) {
   try {
     const res = await fetch(`${CAT_URL}/api/focus`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...CAT_HEADERS },
       body: JSON.stringify({ action }),
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) throw new Error("refused");
-    if (action === "start") await fetch(`${CAT_URL}/api/lamp`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "white" }), signal: AbortSignal.timeout(15000) }).catch(() => {});
+    if (action === "start") await fetch(`${CAT_URL}/api/lamp`, { method: "POST", headers: { "Content-Type": "application/json", ...CAT_HEADERS }, body: JSON.stringify({ action: "white" }), signal: AbortSignal.timeout(15000) }).catch(() => {});
     return { ok: true, action, reply: action === "start" ? "Focus session started. The cat is watching, and the lamp goes red if you drift." : "Focus session ended. Well done." };
   } catch {
     return { ok: false, action, reply: "The cat server is not running, so I cannot start a focus session." };
@@ -57,7 +59,7 @@ export function parseFocus(message) {
 const DISTRACTED = /distract|this track|tell me off|tell off|scold|lazy|procrastinat|not (focus|working|studying)|can'?t focus|bored|scroll|tiktok|tik tok|instagram|youtube|netflix|social media|gaming/;
 const FOCUSING = /\b(focus|focusing|focused|concentrat\w*|studying|revis\w*|homework|back to work|productive)\b/;
 async function catPost(path, body) {
-  return fetch(`${CAT_URL}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+  return fetch(`${CAT_URL}${path}`, { method: "POST", headers: { "Content-Type": "application/json", ...CAT_HEADERS }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
 }
 async function reactCommand(kind) {
   const red = kind === "distracted";
@@ -94,7 +96,7 @@ export async function deskCommand(body) {
   try {
     const res = await fetch(`${CAT_URL}/api/lamp`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...CAT_HEADERS },
       body: JSON.stringify({ action }),
       signal: AbortSignal.timeout(15000),
     });

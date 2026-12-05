@@ -1156,13 +1156,16 @@ const DESK_BUTTONS = [
   ["power", "On / off"],
 ];
 function deskPage() {
-  const catUrl = `${location.protocol}//${location.hostname}:3000/`;
-  return `${heading("Your desk, looked after.", "A real lamp and a cat who notices when you drift.")}<div class="chat-layout"><section class="chat-shell" aria-label="Desk lamp"><div class="chat-header"><span class="device-icon">${icon("spark")}</span><div><strong>Desk lamp</strong><small>Real lamp · ESP32 infrared · Not simulated</small></div></div><div class="messages" role="log" aria-live="polite" id="desk-log"><div class="message"><div class="bubble">Try “red focus”, “white light”, “dim it” or “brighter”. I press the real lamp.</div><small>Ukkei</small></div></div><div class="prompts">${DESK_BUTTONS.map(([a, l]) => `<button data-desk="${a}">${l}</button>`).join("")}</div><form class="chat-form" id="desk-form"><input name="message" placeholder="Ask about your desk lamp…" autocomplete="off" maxlength="300" aria-label="Message to Ukkei about the desk lamp" required><button type="submit" aria-label="Send message">${icon("send")}</button></form><p class="chat-disclaimer">Only five lamp buttons can run: red, white, dim, bright, on/off.</p></section><aside class="chat-side"><section class="panel" id="focus-panel"><h2>Focus session</h2><p class="quiet">Loading…</p></section><section class="panel"><h2>Your desk cat</h2><iframe src="${catUrl}" title="Desk cat" style="width:100%;height:560px;border:0;border-radius:18px;background:#241812" allow="autoplay"></iframe><p class="hint">Needs the cat server running on this computer.</p></section></aside></div>`;
+  const catUrl = `${catBase()}/`;
+  return `${heading("Your desk, looked after.", "A real lamp and a cat who notices when you drift.")}<div class="chat-layout"><section class="chat-shell" aria-label="Desk lamp"><div class="chat-header"><span class="device-icon">${icon("spark")}</span><div><strong>Desk lamp</strong><small>Real lamp · ESP32 infrared · Not simulated</small></div></div><div class="messages" role="log" aria-live="polite" id="desk-log"><div class="message"><div class="bubble">Try “red focus”, “white light”, “dim it” or “brighter”. I press the real lamp.</div><small>Ukkei</small></div></div><div class="prompts">${DESK_BUTTONS.map(([a, l]) => `<button data-desk="${a}">${l}</button>`).join("")}</div><form class="chat-form" id="desk-form"><input name="message" placeholder="Ask about your desk lamp…" autocomplete="off" maxlength="300" aria-label="Message to Ukkei about the desk lamp" required><button type="submit" aria-label="Send message">${icon("send")}</button></form><p class="chat-disclaimer">Only five lamp buttons can run: red, white, dim, bright, on/off.</p></section><aside class="chat-side"><section class="panel" id="focus-panel"><h2>Focus session</h2><p class="quiet">Loading…</p></section><section class="panel"><h2>Your desk cat</h2>${onCatComputer() ? `<iframe src="${catUrl}" title="Desk cat" style="width:100%;height:560px;border:0;border-radius:18px;background:#241812" allow="autoplay"></iframe><p class="hint">Needs the cat server running on this computer.</p>` : `<p class="quiet">The cat lives on the desk it watches.</p><a class="btn" href="${catUrl}" target="_blank" rel="noopener">Open the desk cat ↗</a>`}</section></aside></div>`;
 }
 // Focus session panel: start or stop from here, watch the score from the cat's camera.
 const fmtMin = (ms) => { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+// On the Mac the cat is at this host. On the real ukkei.uk the cat is on the viewer's own computer, so link to localhost there.
+const onCatComputer = () => /^(localhost|127\.0\.0\.1|\[::1\]|10\.|192\.168\.)/.test(location.hostname);
+const catBase = () => (onCatComputer() ? `${location.protocol}//${location.hostname}:3000` : "http://localhost:3000");
 function focusPanelHtml(f) {
-  const watchUrl = `${location.protocol}//${location.hostname}:3000/watch`;
+  const watchUrl = `${catBase()}/watch`;
   if (!f.online)
     return `<h2>Focus session</h2><p class="quiet">The cat server is not running on this computer.</p>`;
   const status = !f.active ? "No session running." : !f.watching ? "Waiting for the focus watcher. Open it and press Start." : f.status === "focused" ? "You are focused." : f.status === "lost" ? "You lost focus. The cat is angry." : "Drifting…";
@@ -1195,7 +1198,7 @@ function pollFocus() {
     if (!b) return;
     b.disabled = true;
     // Starting a session also opens the camera watcher, unless it is already running.
-    if (b.dataset.focus === "start" && !b.dataset.watching) window.open(`${location.protocol}//${location.hostname}:3000/watch`, "catwatch");
+    if (b.dataset.focus === "start" && !b.dataset.watching) window.open(`${catBase()}/watch`, "catwatch");
     await fetch("/api/desk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ focus: b.dataset.focus }) }).catch(() => {});
     tick();
   });

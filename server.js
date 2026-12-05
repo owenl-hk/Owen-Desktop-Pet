@@ -6,6 +6,17 @@ const os = require('os');
 const ir = require('./ir');
 
 const PORT = process.env.PORT || 3000;
+// The real Ukkei (on the Windows PC, over Tailscale) may press the lamp and run focus sessions if it sends the secret token.
+// The token lives in cat-token.local (git-ignored). Only Tailscale addresses (100.64.0.0/10) are accepted.
+let CAT_TOKEN = '';
+try { CAT_TOKEN = fs.readFileSync(path.join(__dirname, 'cat-token.local'), 'utf8').trim(); } catch {}
+function tailnetOk(req) {
+  const a = (req.socket.remoteAddress || '').replace('::ffff:', '');
+  const p = a.split('.').map(Number);
+  const inTailnet = p.length === 4 && p[0] === 100 && p[1] >= 64 && p[1] <= 127;
+  const t = String(req.headers['x-cat-token'] || '');
+  return !!CAT_TOKEN && CAT_TOKEN.length >= 24 && inTailnet && t.length === CAT_TOKEN.length && require('crypto').timingSafeEqual(Buffer.from(t), Buffer.from(CAT_TOKEN));
+}
 const PUBLIC = path.join(__dirname, 'public');
 const MOODS = ['chill', 'angry', 'staring', 'sleepy', 'yawn', 'happy', 'startled', 'swipe', 'curious', 'groom', 'belly'];
 const LAMP = ir.BUTTONS;
@@ -60,7 +71,8 @@ const server = http.createServer(async (req, res) => {
   const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
   if (url.pathname === '/control') url.pathname = '/control.html';
   if (url.pathname === '/watch') url.pathname = '/watch.html';
-  if (!local && ['/api/lamp', '/api/attention', '/api/say', '/voice-config.local.json', '/control.html', '/watch.html'].includes(url.pathname)) {
+  const remoteOk = !local && tailnetOk(req);   // real Ukkei on the tailnet, with the token
+  if (!local && !(remoteOk && ['/api/lamp', '/api/focus'].includes(url.pathname)) && ['/api/lamp', '/api/attention', '/api/say', '/voice-config.local.json', '/control.html', '/watch.html'].includes(url.pathname)) {
     res.writeHead(403, { 'Content-Type': 'text/plain' });
     return res.end('This only works on the computer running the cat.');
   }
@@ -109,7 +121,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/focus') {
     if (req.method === 'GET') { res.setHeader('Access-Control-Allow-Origin', '*'); return json(res, 200, focusView()); }
     if (req.method === 'POST') {
-      if (!local) { res.writeHead(403, { 'Content-Type': 'text/plain' }); return res.end('This only works on the computer running the cat.'); }
+      if (!local && !remoteOk) { res.writeHead(403, { 'Content-Type': 'text/plain' }); return res.end('This only works on the computer running the cat.'); }
       const { action } = await readBody(req);
       if (action === 'start' && !focus.active) {
         Object.assign(focus, { active: true, startedAt: Date.now(), focusedMs: 0, driftMs: 0, lostMs: 0, distractions: 0, events: [], lastAt: 0 });
