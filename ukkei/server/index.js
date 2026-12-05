@@ -1,13 +1,14 @@
 import { deskCommand, focusStatus } from "./desk.js";
 import http from "node:http";
 import { readFile } from "node:fs/promises";
+import { timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { resolve, extname, sep } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { planRequest } from "../shared/demo-planner.js";
 export { planRequest };
-import { createHomeAssistant } from "./home-assistant.js";
+import { createHomeAssistant, LIGHT_ID } from "./home-assistant.js";
 import { planLiveRequest } from "./live-planner.js";
 import { createOwnerAuth } from "./owner-auth.js";
 import { createCameraHls, hlsResource } from "./camera-hls.js";
@@ -366,6 +367,7 @@ export function createServer({
           ![
             "/api/chat",
             "/api/desk",
+            "/api/desk/sync",
             "/api/live/chat",
             "/api/live/control",
             "/api/live/timer",
@@ -399,6 +401,22 @@ export function createServer({
         }
         if (url.pathname === "/api/chat") return json(200, planRequest(body));
         if (url.pathname === "/api/desk") return json(200, await deskCommand(body));
+        if (url.pathname === "/api/desk/sync") {
+          // Called by the cat server when it presses the desk lamp red or white, so the bedroom SkyShade matches. Needs the shared secret.
+          const want = process.env.CAT_TOKEN || "";
+          const got = String(req.headers["x-cat-token"] || "");
+          if (want.length < 24 || got.length !== want.length || !timingSafeEqual(Buffer.from(got), Buffer.from(want)))
+            return json(403, { error: "Not allowed." });
+          if (!live) return json(503, { error: "Live mode is not configured." });
+          if (body?.color !== "red" && body?.color !== "white")
+            return json(400, { error: "color must be red or white." });
+          const call =
+            body.color === "red"
+              ? { tool: "light_set_color", arguments: { device_id: LIGHT_ID, color: "#FF0000" } }
+              : { tool: "light_set_color_temp", arguments: { device_id: LIGHT_ID, kelvin: 4500 } };
+          await live.run(() => live.execute(manualValidations(call)));
+          return json(200, { ok: true, color: body.color });
+        }
         if (url.pathname === "/api/session/login") {
           if (!auth)
             return json(403, { error: "Live mode is not configured." });

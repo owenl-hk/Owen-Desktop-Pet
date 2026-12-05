@@ -10,6 +10,16 @@ const PORT = process.env.PORT || 3000;
 // The token lives in cat-token.local (git-ignored). Only Tailscale addresses (100.64.0.0/10) are accepted.
 let CAT_TOKEN = '';
 try { CAT_TOKEN = fs.readFileSync(path.join(__dirname, 'cat-token.local'), 'utf8').trim(); } catch {}
+// Bedroom SkyShade follows the desk lamp: red and white are mirrored to the real Ukkei (on the Windows PC) over Tailscale.
+const SYNC_URL = process.env.UKKEI_SYNC_URL || 'http://cl0ud:4180';
+async function syncBulb(color) {
+  if (!CAT_TOKEN || (color !== 'red' && color !== 'white')) return false;
+  try {
+    const r = await fetch(SYNC_URL + '/api/desk/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cat-Token': CAT_TOKEN }, body: JSON.stringify({ color }), signal: AbortSignal.timeout(8000) });
+    if (!r.ok) console.log('bulb sync refused:', r.status);
+    return r.ok;
+  } catch (e) { console.log('bulb sync failed:', e.message); return false; }
+}
 function tailnetOk(req) {
   const a = (req.socket.remoteAddress || '').replace('::ffff:', '');
   const p = a.split('.').map(Number);
@@ -147,6 +157,7 @@ const server = http.createServer(async (req, res) => {
     if (!LAMP.includes(action)) return json(res, 400, { error: 'action must be one of ' + LAMP.join(', ') });
     state.lastLamp = action;
     let sent = false, error = null;
+    const bulb = syncBulb(action);   // runs alongside the infrared press
     try { await ir.send(action); sent = true; }
     catch (e) { error = e.message; console.log('lamp send failed:', e.message); }
     if (sent && state.mood === 'chill') {
@@ -154,7 +165,7 @@ const server = http.createServer(async (req, res) => {
       setTimeout(() => { if (state.mood === 'startled') { state.mood = 'chill'; broadcast(); } }, 1400);
     }
     broadcast();
-    return json(res, sent ? 200 : 502, { ...state, sent, error });
+    return json(res, sent ? 200 : 502, { ...state, sent, error, bulb: await bulb });
   }
 
   // static files
