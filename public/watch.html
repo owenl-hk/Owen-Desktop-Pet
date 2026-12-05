@@ -46,7 +46,7 @@
       <button class="primary" id="talk">Talk to the cat</button>
       <button id="hangup" style="display:none">End chat</button>
       <p class="small" id="talkStatus">Uses your microphone. The cat answers out loud.</p>
-      <div id="meterWrap" style="display:none"><div class="small">Mic level (should move when you talk):</div><div style="height:8px;background:#4a3427;border-radius:4px;overflow:hidden"><div id="meter" style="height:8px;width:0;background:#8fd16f"></div></div></div>
+      <div id="meterWrap" style="display:none !important"><div class="small">Mic level (should move when you talk):</div><div style="height:8px;background:#4a3427;border-radius:4px;overflow:hidden"><div id="meter" style="height:8px;width:0;background:#8fd16f"></div></div></div>
       <p class="small" id="heard" style="min-height:20px"></p>
       <form id="typeForm" style="display:none;gap:8px"><input id="typeBox" placeholder="Or type to the cat…" style="flex:1;padding:9px;border-radius:10px;border:0"><button>Send</button></form>
       <p class="small">Demo backup, if the camera misbehaves:</p>
@@ -188,7 +188,7 @@ let lastMood = 'staring';
 const SOUND = { angry: 'grumpy', staring: 'grumpy', startled: 'grumpy', swipe: 'grumpy', happy: 'happy', belly: 'happy', groom: 'happy', curious: 'curious', chill: 'curious', yawn: null, sleepy: null };
 let lastMeow = 0;
 function meow() {
-  if (Date.now() - lastMeow < 4000) return;
+  if (Date.now() - lastMeow < 2500) return;
   lastMeow = Date.now();
   const f = SOUND[lastMood] === undefined ? 'grumpy' : SOUND[lastMood];
   if (f) { const a = new Audio('/sfx/' + f + '.mp3'); a.volume = 0.9; a.play().catch(() => {}); }
@@ -198,40 +198,51 @@ let convo = null;
 const talkStatus = $('talkStatus');
 const LAMPS = ['red', 'white', 'dim', 'bright', 'power'];
 const MOODS = ['chill','angry','staring','sleepy','yawn','happy','startled','swipe','curious','groom','belly'];
+let rec = null, listening = false;
+function startHearing() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { talkStatus.textContent = 'This browser cannot hear you. Use Chrome, or type below.'; return; }
+  rec = new SR(); rec.lang = 'en-GB'; rec.continuous = true; rec.interimResults = false;
+  rec.onresult = (ev) => {
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      if (!ev.results[i].isFinal) continue;
+      const t = ev.results[i][0].transcript.trim();
+      if (t && convo) { $('heard').textContent = 'You said: ' + t; convo.sendUserMessage(t); }
+    }
+  };
+  rec.onerror = (ev) => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { listening = false; talkStatus.textContent = 'Microphone blocked. Allow it for localhost, or type below.'; } };
+  rec.onend = () => { if (listening) { try { rec.start(); } catch (e) {} } };
+  listening = true; try { rec.start(); } catch (e) {}
+}
 $('talk').onclick = async () => {
   talkStatus.textContent = 'Connecting…';
   try {
     const cfg = await fetch('/voice-config.local.json').then((r) => r.json());
     const { Conversation } = await import('https://esm.sh/@elevenlabs/client@1.39.1');
-    await navigator.mediaDevices.getUserMedia({ audio: true });
+    // Text-only: the agent is the brain (replies and tools). Chrome hears you; the cat only meows.
     convo = await Conversation.startSession({
       agentId: cfg.agentId,
-      connectionType: 'webrtc',
+      connectionType: 'websocket',
+      textOnly: true,
       clientTools: {
         set_lamp: async ({ action }) => { if (LAMPS.includes(action)) { lampNow = action; await post('/api/lamp', { action }); } return 'ok'; },
         set_mood: async ({ mood }) => { lastMood = mood; if (MOODS.includes(mood)) await post('/api/mood', { mood, revert: 5000 }); return 'ok'; },
       },
-      onMessage: ({ message, source }) => {
-        if (source === 'ai') $('heard').textContent = 'Meow. (the cat answered)';
-        else $('heard').textContent = 'You said: ' + message;
-      },
-      onModeChange: ({ mode }) => { try { if (convo && convo.setMicMuted) convo.setMicMuted(mode === 'speaking'); } catch (e) {} if (mode === 'speaking') meow(); talkStatus.textContent = mode === 'speaking' ? 'The cat is talking…' : 'Listening. Say something.'; },
-      onDisconnect: () => { clearInterval(window.__meter); $('meterWrap').style.display = 'none'; $('typeForm').style.display = 'none'; talkStatus.textContent = 'Chat ended.'; $('hangup').style.display = 'none'; $('talk').style.display = ''; convo = null; },
-      onError: (e) => { talkStatus.textContent = 'Voice problem: ' + (e && e.message ? e.message : e); },
+      onMessage: ({ message, source }) => { if (source === 'ai') { meow(); setTimeout(meow, 0); } },
+      onDisconnect: () => { listening = false; try { rec && rec.stop(); } catch (e) {} $('typeForm').style.display = 'none'; talkStatus.textContent = 'Chat ended.'; $('hangup').style.display = 'none'; $('talk').style.display = ''; convo = null; },
+      onError: (e) => { talkStatus.textContent = 'Problem: ' + (e && e.message ? e.message : e); },
     });
     window.__convo = convo;
-    try { convo.setVolume({ volume: 0 }); } catch (e) {}
-    $('meterWrap').style.display = ''; $('typeForm').style.display = 'flex';
-    clearInterval(window.__meter);
-    window.__meter = setInterval(() => { try { $('meter').style.width = Math.min(100, Math.round(convo.getInputVolume() * 300)) + '%'; } catch (e) {} }, 150);
+    $('typeForm').style.display = 'flex';
     $('talk').style.display = 'none'; $('hangup').style.display = '';
-    talkStatus.textContent = 'Listening. Say something.';
+    startHearing();
+    talkStatus.textContent = 'Listening. Say something. The cat will answer with a meow.';
   } catch (e) {
     talkStatus.textContent = 'Could not start: ' + e.message;
   }
 };
 $('typeForm').onsubmit = (e) => { e.preventDefault(); const t = $('typeBox').value.trim(); if (t && convo) { convo.sendUserMessage(t); $('heard').textContent = 'You typed: ' + t; $('typeBox').value = ''; } };
-$('hangup').onclick = async () => { if (convo) await convo.endSession(); };
+$('hangup').onclick = async () => { listening = false; try { rec && rec.stop(); } catch (e) {} if (convo) await convo.endSession(); };
 
 setup().catch((e) => { loadEl.textContent = 'Camera or model problem: ' + e.message; post('/api/attention', { status: 'error', reason: String(e.message).slice(0, 40) }); });
 </script>
