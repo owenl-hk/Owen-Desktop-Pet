@@ -82,7 +82,6 @@ async function setup() {
   video.srcObject = stream;
   await video.play();
   loadEl.textContent = 'Camera ready.';
-  requestAnimationFrame(loop);
 }
 
 // Where is the face pointing? Nose position between the cheeks (yaw) and between forehead and chin (pitch).
@@ -126,8 +125,10 @@ async function lamp(a) {
   }
 }
 
+// The tracker is driven by a worker timer, not by screen refresh, so it keeps watching when this tab is in the background or behind other windows.
+const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),200)'], { type: 'text/javascript' })));
+ticker.onmessage = () => loop();
 function loop() {
-  requestAnimationFrame(loop);
   if (!running || !landmarker) return;
   const a = analyse();
   if (!a) return;
