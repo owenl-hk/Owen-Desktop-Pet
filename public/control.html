@@ -24,7 +24,7 @@
   function post(url, body) {
     return fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
   }
-  ['chill','angry','staring','sleepy'].forEach(function (m) {
+  ['chill','angry','staring','sleepy','yawn','happy','startled','swipe'].forEach(function (m) {
     var b = document.createElement('button'); b.textContent = m;
     b.onclick = function () { post('/api/mood', { mood: m }); };
     document.getElementById('moods').appendChild(b);

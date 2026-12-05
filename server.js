@@ -7,7 +7,7 @@ const ir = require('./ir');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
-const MOODS = ['chill', 'angry', 'staring', 'sleepy'];
+const MOODS = ['chill', 'angry', 'staring', 'sleepy', 'yawn', 'happy', 'startled', 'swipe'];
 const LAMP = ir.BUTTONS;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp4': 'video/mp4' };
 
@@ -46,10 +46,14 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, state);
 
   if (req.method === 'POST' && url.pathname === '/api/mood') {
-    const { mood } = await readBody(req);
+    const { mood, revert } = await readBody(req);   // revert: optional ms, then go back to the old mood
     if (!MOODS.includes(mood)) return json(res, 400, { error: 'mood must be one of ' + MOODS.join(', ') });
+    const before = state.mood;
     state.mood = mood;
     broadcast();
+    if (Number(revert) > 0) {
+      setTimeout(() => { if (state.mood === mood) { state.mood = before; broadcast(); } }, Math.min(Number(revert), 30000));
+    }
     return json(res, 200, state);
   }
 

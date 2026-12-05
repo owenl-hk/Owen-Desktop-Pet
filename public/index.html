@@ -8,69 +8,73 @@
 <meta name="theme-color" content="#241812">
 <title>Desk cat</title>
 <style>
-  :root { --bg:#241812; --lamp:#e3a64b; --text:#f3e8d6; --dim:#9c8670; }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root { --bg:#241812; --lamp:#e3a64b; --text:#f3e8d6; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
     font-family: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif; }
   body { display:flex; flex-direction:column; height:100dvh; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
-  .stage { position:relative; flex:1; min-height:0; margin:14px 14px 0; border-radius:28px; overflow:hidden; background:#000; }
-  .stage img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity .6s ease; }
-  .stage img.on { opacity:1; }
+  .stage { position:relative; flex:1; min-height:0; margin:14px 14px 0; border-radius:28px; overflow:hidden;
+    background:#2e1f18; transition:background 1s ease; }
+  .stage img { position:absolute; left:0; bottom:0; width:100%; height:100%; object-fit:contain; object-position:center bottom;
+    opacity:0; transition:opacity .45s ease; pointer-events:none; }
+  .stage img.on { opacity:1; animation: breathe 4.5s ease-in-out infinite; transform-origin:50% 100%; }
+  @keyframes breathe { 0%,100% { transform:scale(1); } 50% { transform:scale(1.018); } }
   .say { padding:16px 22px 6px; font-size:26px; line-height:1.2; font-weight:700; min-height:62px; }
-  .row { display:flex; gap:10px; padding:8px 14px 14px; }
-  .row button { flex:1; height:64px; border:0; border-radius:20px; font:inherit; font-size:20px; font-weight:700;
+  .row { display:flex; gap:10px; padding:8px 14px 8px; }
+  .row:last-child { padding-bottom:14px; }
+  .row button { flex:1; height:58px; border:0; border-radius:20px; font:inherit; font-size:19px; font-weight:700;
     background:#3a2a20; color:var(--text); transition:transform .08s, background .15s; }
   .row button:active { transform:scale(.96); background:var(--lamp); color:var(--bg); }
-  .row2 { padding-top:0; }
+  .row button.power { background:var(--lamp); color:var(--bg); }
   .row button.red { background:#7a2420; }
   .row button.white { background:#d9d3c7; color:#241812; }
-  .row button.power { background:var(--lamp); color:var(--bg); }
-  .link { position:absolute; top:10px; right:12px; width:12px; height:12px; border-radius:50%; background:#c0392b; z-index:2; }
+  .link { position:absolute; top:12px; right:14px; width:12px; height:12px; border-radius:50%; background:#c0392b; z-index:2; }
   .link.up { background:#6bbf59; }
-  @media (prefers-reduced-motion: reduce) { .stage img { transition:none; } }
+  @media (prefers-reduced-motion: reduce) { .stage img { transition:none; animation:none !important; } }
 </style>
 </head>
 <body>
-<div class="stage">
-  <i class="link" id="link" title="connection"></i>
-  <img data-mood="chill" src="/cat/chill.jpg" alt="Cat chilling in a hammock" class="on">
-  <img data-mood="angry" src="/cat/angry.jpg" alt="Cat glaring">
-  <img data-mood="staring" src="/cat/staring.jpg" alt="Cat staring at you">
-  <img data-mood="sleepy" src="/cat/sleepy.jpg" alt="Sleepy cat">
-</div>
-<div class="say" id="say">Chilling. Carry on.</div>
+<div class="stage" id="stage"><i class="link" id="link"></i></div>
+<div class="say" id="say"></div>
 <div class="row">
   <button data-lamp="dim">Dim</button>
   <button data-lamp="power" class="power">Lamp</button>
   <button data-lamp="bright">Bright</button>
 </div>
-<div class="row row2">
+<div class="row">
   <button data-lamp="red" class="red">Red focus</button>
   <button data-lamp="white" class="white">White focus</button>
 </div>
 <script>
-  var LINES = { chill:'Chilling. Carry on.', angry:'Lock in. Now.', staring:'I am watching you.', sleepy:'Wake me when you are done.' };
-  var imgs = document.querySelectorAll('.stage img');
-  var say = document.getElementById('say');
-  var link = document.getElementById('link');
+  var LINES = { chill:'Chilling. Carry on.', angry:'Lock in. Now.', staring:'I am watching you.', sleepy:'Wake me when you are done.',
+    yawn:'So boring.', happy:'Fine. That was nice.', startled:'What was that?', swipe:'Hands off my desk.' };
+  var TINT = { red:'#4a1c18', white:'#4a4641', dim:'#1c120e', bright:'#4d3522' };
+  var stage = document.getElementById('stage'), say = document.getElementById('say'), link = document.getElementById('link');
 
-  function show(mood) {
-    for (var i = 0; i < imgs.length; i++) imgs[i].className = imgs[i].getAttribute('data-mood') === mood ? 'on' : '';
-    say.textContent = LINES[mood] || '';
+  var imgs = {};
+  Object.keys(LINES).forEach(function (m) {
+    var im = new Image(); im.src = '/cat/' + m + '.webp'; im.alt = 'Cat, ' + m;
+    stage.appendChild(im); imgs[m] = im;
+  });
+
+  function show(state) {
+    for (var m in imgs) imgs[m].className = (m === state.mood) ? 'on' : '';
+    say.textContent = LINES[state.mood] || '';
+    if (TINT[state.lastLamp]) stage.style.background = TINT[state.lastLamp];
   }
 
-  function connect() {
-    var es = new EventSource('/events');
-    es.onopen = function () { link.className = 'link up'; };
-    es.onmessage = function (e) { show(JSON.parse(e.data).mood); };
-    es.onerror = function () { link.className = 'link'; };   // EventSource retries on its own
-  }
-  connect();
+  var es = new EventSource('/events');
+  es.onopen = function () { link.className = 'link up'; };
+  es.onmessage = function (e) { show(JSON.parse(e.data)); };
+  es.onerror = function () { link.className = 'link'; };
 
+  function post(url, body) {
+    return fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  }
+  stage.addEventListener('click', function () { post('/api/mood', { mood:'happy', revert:2500 }); });
   var btns = document.querySelectorAll('[data-lamp]');
   for (var i = 0; i < btns.length; i++) btns[i].addEventListener('click', function () {
-    fetch('/api/lamp', { method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ action: this.getAttribute('data-lamp') }) });
+    post('/api/lamp', { action: this.getAttribute('data-lamp') });
   });
 </script>
 </body>
