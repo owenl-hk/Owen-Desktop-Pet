@@ -147,7 +147,7 @@ function loop() {
     if (driftSince === null) driftSince = t;
     const left = Math.max(0, limit - (t - driftSince));
     if (!angry && left === 0) {
-      angry = true; post('/api/mood', { mood: 'angry' }); lamp('red');
+      angry = true; lastMood = 'angry'; meow(); post('/api/mood', { mood: 'angry' }); lamp('red');
     }
     statusEl.textContent = angry ? 'Lost focus' : 'Drifting…'; statusEl.className = angry ? 'angry' : 'drifting';
     detailEl.textContent = angry ? a.reason + '. The cat is angry.' : a.reason + '. Cat gets angry in ' + (left / 1000).toFixed(1) + ' s';
@@ -229,7 +229,7 @@ async function react(text, fromInterim) {
   if (!r) return false;
   lastReact = Date.now();
   lastMood = r.mood; await post('/api/mood', { mood: r.mood, revert: r.revert });
-  if (r.name === 'angry') post('/api/focus', { action: 'distracted' });
+  if (r.name === 'angry') { post('/api/focus', { action: 'distracted' }); meow(); }
   if (r.lamp) { lampNow = r.lamp; await post('/api/lamp', { action: r.lamp }); }
   return true;
 }
@@ -277,7 +277,7 @@ $('talk').onclick = async () => {
         set_lamp: async ({ action }) => { if (LAMPS.includes(action)) { lampNow = action; await post('/api/lamp', { action }); } return 'ok'; },
         set_mood: async ({ mood }) => { lastMood = mood; if (MOODS.includes(mood)) await post('/api/mood', { mood, revert: 5000 }); return 'ok'; },
       },
-      onMessage: ({ message, source }) => { if (source === 'ai') { meow(); $('reply').textContent = 'Cat thinks: ' + message; } },
+      onMessage: ({ message, source }) => { if (source === 'ai') { $('reply').textContent = 'Cat thinks: ' + message; } },
       onDisconnect: () => { listening = false; try { rec && rec.stop(); } catch (e) {} $('typeForm').style.display = 'none'; $('ptt').style.display = 'none'; talkStatus.textContent = 'Chat ended.'; $('hangup').style.display = 'none'; $('talk').style.display = ''; convo = null; },
       onError: (e) => { talkStatus.textContent = 'Problem: ' + (e && e.message ? e.message : e); },
     });

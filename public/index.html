@@ -43,11 +43,11 @@
 
   var imgs = {};
   Object.keys(LINES).forEach(function (m) {
-    var im = new Image(); im.src = '/cat/' + m + '.webp'; im.alt = 'Cat, ' + m;
+    var im = new Image(); im.src = '/cat/' + m + '.webp?v=2'; im.alt = 'Cat, ' + m;
     cat.appendChild(im); imgs[m] = im;
   });
   // Blink overlays are copies of the base cat where only the eyes are changed, so nothing else shimmers.
-  function overlay(name) { var im = new Image(); im.src = '/cat/' + name + '.webp'; im.className = 'blink'; im.alt = ''; cat.appendChild(im); return im; }
+  function overlay(name) { var im = new Image(); im.src = '/cat/' + name + '.webp?v=2'; im.className = 'blink'; im.alt = ''; cat.appendChild(im); return im; }
   var sHalf = overlay('blink-staring-half'), sShut = overlay('blink-staring-closed'), cShut = overlay('blink-chill-closed');
 
   var serverMood = 'chill', local = null, lastLamp = null, spoken = null, spokenAt = 0;
