@@ -8,74 +8,105 @@
 <meta name="theme-color" content="#241812">
 <title>Desk cat</title>
 <style>
-  :root { --bg:#241812; --lamp:#e3a64b; --text:#f3e8d6; }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  :root { --bg:#241812; --text:#f3e8d6; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
-    font-family: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif; }
+    font-family: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif; overflow:hidden; }
   body { display:flex; flex-direction:column; height:100dvh; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
-  .stage { position:relative; flex:1; min-height:0; margin:14px 14px 0; border-radius:28px; overflow:hidden;
-    background:#2e1f18; transition:background 1s ease; }
-  .stage img { position:absolute; left:0; bottom:0; width:100%; height:100%; object-fit:contain; object-position:center bottom;
+  .stage { position:relative; flex:1; min-height:0; margin:14px; border-radius:28px; overflow:hidden; background:#2e1f18; transition:background 1.2s ease; }
+  .cat { position:absolute; inset:0; transform-origin:50% 100%; animation: breathe 4.5s ease-in-out infinite; }
+  .cat img { position:absolute; left:0; bottom:0; width:100%; height:100%; object-fit:contain; object-position:center bottom;
     opacity:0; transition:opacity .45s ease; pointer-events:none; }
-  .stage img.on { opacity:1; animation: breathe 4.5s ease-in-out infinite; transform-origin:50% 100%; }
+  .cat img.on { opacity:1; }
+  .cat img.blink { transition:none; }
   @keyframes breathe { 0%,100% { transform:scale(1); } 50% { transform:scale(1.018); } }
-  .say { padding:16px 22px 6px; font-size:26px; line-height:1.2; font-weight:700; min-height:62px; }
-  .row { display:flex; gap:10px; padding:8px 14px 8px; }
-  .row:last-child { padding-bottom:14px; }
-  .row button { flex:1; height:58px; border:0; border-radius:20px; font:inherit; font-size:19px; font-weight:700;
-    background:#3a2a20; color:var(--text); transition:transform .08s, background .15s; }
-  .row button:active { transform:scale(.96); background:var(--lamp); color:var(--bg); }
-  .row button.power { background:var(--lamp); color:var(--bg); }
-  .row button.red { background:#7a2420; }
-  .row button.white { background:#d9d3c7; color:#241812; }
-  .link { position:absolute; top:12px; right:14px; width:12px; height:12px; border-radius:50%; background:#c0392b; z-index:2; }
+  .say { position:absolute; left:0; right:0; bottom:0; padding:44px 22px calc(18px + env(safe-area-inset-bottom)); font-size:26px; line-height:1.2; font-weight:700;
+    background:linear-gradient(to top, rgba(36,24,18,.92), rgba(36,24,18,0)); text-align:center; }
+  .link { position:absolute; top:12px; right:14px; width:12px; height:12px; border-radius:50%; background:#c0392b; z-index:3; }
   .link.up { background:#6bbf59; }
-  @media (prefers-reduced-motion: reduce) { .stage img { transition:none; animation:none !important; } }
+  body { padding-bottom:0; }
+  @media (prefers-reduced-motion: reduce) { .cat { animation:none; } .cat img { transition:none; } }
 </style>
 </head>
 <body>
-<div class="stage" id="stage"><i class="link" id="link"></i></div>
-<div class="say" id="say"></div>
-<div class="row">
-  <button data-lamp="dim">Dim</button>
-  <button data-lamp="power" class="power">Lamp</button>
-  <button data-lamp="bright">Bright</button>
-</div>
-<div class="row">
-  <button data-lamp="red" class="red">Red focus</button>
-  <button data-lamp="white" class="white">White focus</button>
+<div class="stage" id="stage">
+  <i class="link" id="link"></i>
+  <div class="cat" id="cat"></div>
+  <div class="say" id="say"></div>
 </div>
 <script>
   var LINES = { chill:'Chilling. Carry on.', angry:'Lock in. Now.', staring:'I am watching you.', sleepy:'Wake me when you are done.',
-    yawn:'So boring.', happy:'Fine. That was nice.', startled:'What was that?', swipe:'Hands off my desk.' };
+    yawn:'So boring.', happy:'Fine. That was nice.', startled:'What was that?', swipe:'Hands off my desk.',
+    curious:'Hm? What is that?', groom:'Do not look at me.', belly:'Okay, okay. Right there.' };
   var TINT = { red:'#4a1c18', white:'#4a4641', dim:'#1c120e', bright:'#4d3522' };
-  var stage = document.getElementById('stage'), say = document.getElementById('say'), link = document.getElementById('link');
+  var stage = document.getElementById('stage'), cat = document.getElementById('cat'), say = document.getElementById('say'), link = document.getElementById('link');
 
   var imgs = {};
   Object.keys(LINES).forEach(function (m) {
     var im = new Image(); im.src = '/cat/' + m + '.webp'; im.alt = 'Cat, ' + m;
-    stage.appendChild(im); imgs[m] = im;
+    cat.appendChild(im); imgs[m] = im;
   });
+  // blink overlays reuse the half-closed (chill) and closed (sleepy) frames; they line up with the base frames
+  function overlay(src) { var im = new Image(); im.src = src; im.className = 'blink'; im.alt = ''; cat.appendChild(im); return im; }
+  var blinkHalf = overlay('/cat/chill.webp'), blinkShut = overlay('/cat/sleepy.webp');
 
-  function show(state) {
-    for (var m in imgs) imgs[m].className = (m === state.mood) ? 'on' : '';
-    say.textContent = LINES[state.mood] || '';
-    if (TINT[state.lastLamp]) stage.style.background = TINT[state.lastLamp];
+  var serverMood = 'chill', local = null, lastLamp = null;
+  function shown() { return local || serverMood; }
+  function render() {
+    var m = shown();
+    for (var k in imgs) imgs[k].className = (k === m) ? 'on' : '';
+    say.textContent = LINES[m] || '';
+    if (TINT[lastLamp]) stage.style.background = TINT[lastLamp];
   }
 
   var es = new EventSource('/events');
   es.onopen = function () { link.className = 'link up'; };
-  es.onmessage = function (e) { show(JSON.parse(e.data)); };
+  es.onmessage = function (e) { var s = JSON.parse(e.data); serverMood = s.mood; lastLamp = s.lastLamp; local = null; render(); };
   es.onerror = function () { link.className = 'link'; };
+
+  // blink now and then, only when the eyes are open or half open
+  function setBlink(im, on) { im.className = on ? 'blink on' : 'blink'; }
+  function blink() {
+    var m = shown();
+    if (m === 'staring') {
+      setBlink(blinkHalf, true);
+      setTimeout(function () { setBlink(blinkHalf, false); setBlink(blinkShut, true); }, 70);
+      setTimeout(function () { setBlink(blinkShut, false); setBlink(blinkHalf, true); }, 190);
+      setTimeout(function () { setBlink(blinkHalf, false); }, 260);
+    } else if (m === 'chill') {
+      setBlink(blinkShut, true);
+      setTimeout(function () { setBlink(blinkShut, false); }, 140);
+    }
+  }
+  (function loopBlink() { setTimeout(function () { blink(); loopBlink(); }, 2500 + Math.random() * 3500); })();
+
+  // a lazy cat does small things on its own while calm (this screen only)
+  var IDLE = ['groom', 'yawn', 'curious'];
+  (function loopIdle() {
+    setTimeout(function () {
+      if (serverMood === 'chill' && !local) {
+        local = IDLE[Math.floor(Math.random() * IDLE.length)]; render();
+        setTimeout(function () { local = null; render(); }, 2800);
+      }
+      loopIdle();
+    }, 16000 + Math.random() * 14000);
+  })();
 
   function post(url, body) {
     return fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
   }
-  stage.addEventListener('click', function () { post('/api/mood', { mood:'happy', revert:2500 }); });
-  var btns = document.querySelectorAll('[data-lamp]');
-  for (var i = 0; i < btns.length; i++) btns[i].addEventListener('click', function () {
-    post('/api/lamp', { action: this.getAttribute('data-lamp') });
+  // tap: happy. Hold: belly rub.
+  var holdTimer = null, held = false;
+  stage.addEventListener('pointerdown', function () {
+    held = false;
+    holdTimer = setTimeout(function () { held = true; post('/api/mood', { mood:'belly', revert:3200 }); }, 600);
   });
+  stage.addEventListener('pointerup', function () {
+    clearTimeout(holdTimer);
+    if (!held) post('/api/mood', { mood:'happy', revert:2500 });
+  });
+  stage.addEventListener('pointerleave', function () { clearTimeout(holdTimer); });
+  render();
 </script>
 </body>
 </html>
