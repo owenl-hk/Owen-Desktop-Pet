@@ -1,3 +1,4 @@
+import { deskCommand } from "./desk.js";
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -362,6 +363,7 @@ export function createServer({
         if (
           ![
             "/api/chat",
+            "/api/desk",
             "/api/live/chat",
             "/api/live/control",
             "/api/live/timer",
@@ -394,6 +396,7 @@ export function createServer({
           return json(400, { error: "Invalid JSON." });
         }
         if (url.pathname === "/api/chat") return json(200, planRequest(body));
+        if (url.pathname === "/api/desk") return json(200, await deskCommand(body));
         if (url.pathname === "/api/session/login") {
           if (!auth)
             return json(403, { error: "Live mode is not configured." });

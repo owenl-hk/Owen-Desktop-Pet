@@ -278,10 +278,11 @@ function render() {
     ["rooms", "Rooms", "rooms"],
     ["cameras", "Cameras", "camera"],
     ["assistant", "Assistant", "spark"],
+    ["desk", "Desk cat", "spark"],
     ["activity", "Activity", "activity"],
     ["settings", "Settings", "settings"],
   ];
-  app.innerHTML = `<div class="layout"><aside class="sidebar"><a class="brand" href="#home" data-nav="home"><span class="brand-mark">${icon("home")}</span><div><span class="brand-name">Ukkei</span><small>Your home in your hands</small></div></a><div class="nav-label">Your space</div><nav class="nav" aria-label="Main navigation">${pages.map(([id, label, i]) => `<button data-nav="${id}" class="${view === id ? "active" : ""}" ${view === id ? 'aria-current="page"' : ""}>${icon(i)}<span>${label}</span></button>`).join("")}</nav><div class="sidebar-bottom"><div class="demo-note"><strong class="inline-icon">${icon("shield")} A safe space to try</strong>All devices are simulated.<br>Nothing touches your real home.</div><a href="https://app.devin.ai/sessions/059f903052ad4c7e8e196113705dd288" target="_blank" rel="noopener">Built independently · Request changes ↗</a></div></aside><main id="main"><header class="topbar"><div class="home-label"><span>${icon("home")}</span><div><b>${esc(state.home)}</b><small>Your personal space</small></div></div><a href="#home" data-nav="home" class="mobile-brand"><span class="brand-mark">${icon("home")}</span><span class="brand-name">Ukkei</span></a>${modeSwitch()}</header>${selected ? detailPage() : ({ home: homePage, rooms: roomsPage, cameras: camerasPage, assistant: chatPage, activity: activityPage, settings: settingsPage }[view] || homePage)()}<footer class="footer"><span>Ukkei prototype · Mock devices only<br>Your demo is saved in this browser.</span><a href="https://app.devin.ai/sessions/059f903052ad4c7e8e196113705dd288" target="_blank" rel="noopener">Have an idea? Request changes ↗</a></footer></main></div>`;
+  app.innerHTML = `<div class="layout"><aside class="sidebar"><a class="brand" href="#home" data-nav="home"><span class="brand-mark">${icon("home")}</span><div><span class="brand-name">Ukkei</span><small>Your home in your hands</small></div></a><div class="nav-label">Your space</div><nav class="nav" aria-label="Main navigation">${pages.map(([id, label, i]) => `<button data-nav="${id}" class="${view === id ? "active" : ""}" ${view === id ? 'aria-current="page"' : ""}>${icon(i)}<span>${label}</span></button>`).join("")}</nav><div class="sidebar-bottom"><div class="demo-note"><strong class="inline-icon">${icon("shield")} A safe space to try</strong>All devices are simulated.<br>Nothing touches your real home.</div><a href="https://app.devin.ai/sessions/059f903052ad4c7e8e196113705dd288" target="_blank" rel="noopener">Built independently · Request changes ↗</a></div></aside><main id="main"><header class="topbar"><div class="home-label"><span>${icon("home")}</span><div><b>${esc(state.home)}</b><small>Your personal space</small></div></div><a href="#home" data-nav="home" class="mobile-brand"><span class="brand-mark">${icon("home")}</span><span class="brand-name">Ukkei</span></a>${modeSwitch()}</header>${selected ? detailPage() : ({ home: homePage, rooms: roomsPage, cameras: camerasPage, assistant: chatPage, desk: deskPage, activity: activityPage, settings: settingsPage }[view] || homePage)()}<footer class="footer"><span>Ukkei prototype · Mock devices only<br>Your demo is saved in this browser.</span><a href="https://app.devin.ai/sessions/059f903052ad4c7e8e196113705dd288" target="_blank" rel="noopener">Have an idea? Request changes ↗</a></footer></main></div>`;
   renderMode();
   syncLiveCamera();
   if (
@@ -1146,6 +1147,43 @@ function messageMarkup(m) {
     return `<div class="message ${m.role === "user" ? "user" : ""}"><div class="bubble">${esc(m.content)}</div><small>${m.role === "user" ? "You" : "Ukkei · Live"} · ${time(m.at)}</small></div>`;
   return `<div class="message ${m.role === "user" ? "user" : ""}"><div class="bubble">${esc(m.content)}</div><small>${m.role === "user" ? "You" : "Ukkei · Demo"} · ${time(m.at)}</small>${m.traces?.length ? `<details class="trace"><summary>${m.traces.some((t) => !t.validation.ok) ? "Blocked · Outside allowed controls" : "Validated · " + m.traces.length + " light tool" + (m.traces.length === 1 ? "" : "s")}</summary><pre>${esc(JSON.stringify(m.traces, null, 2))}</pre></details>` : ""}</div>`;
 }
+// Desk cat page (hackathon, 5 Dec 2026): the real desk lamp and the pet cat.
+const DESK_BUTTONS = [
+  ["red", "Red focus"],
+  ["white", "White focus"],
+  ["dim", "Dim"],
+  ["bright", "Brighten"],
+  ["power", "On / off"],
+];
+function deskPage() {
+  const catUrl = `${location.protocol}//${location.hostname}:3000/`;
+  return `${heading("Your desk, looked after.", "A real lamp and a cat who notices when you drift.")}<div class="chat-layout"><section class="chat-shell" aria-label="Desk lamp"><div class="chat-header"><span class="device-icon">${icon("spark")}</span><div><strong>Desk lamp</strong><small>Real lamp · ESP32 infrared · Not simulated</small></div></div><div class="messages" role="log" aria-live="polite" id="desk-log"><div class="message"><div class="bubble">Try “red focus”, “white light”, “dim it” or “brighter”. I press the real lamp.</div><small>Ukkei</small></div></div><div class="prompts">${DESK_BUTTONS.map(([a, l]) => `<button data-desk="${a}">${l}</button>`).join("")}</div><form class="chat-form" id="desk-form"><input name="message" placeholder="Ask about your desk lamp…" autocomplete="off" maxlength="300" aria-label="Message to Ukkei about the desk lamp" required><button type="submit" aria-label="Send message">${icon("send")}</button></form><p class="chat-disclaimer">Only five lamp buttons can run: red, white, dim, bright, on/off.</p></section><aside class="chat-side"><section class="panel"><h2>Your desk cat</h2><iframe src="${catUrl}" title="Desk cat" style="width:100%;height:560px;border:0;border-radius:18px;background:#241812" allow="autoplay"></iframe><p class="hint">Needs the cat server running on this computer.</p></section></aside></div>`;
+}
+async function deskSend(payload) {
+  const log = document.querySelector("#desk-log");
+  const add = (cls, text) => {
+    if (!log) return;
+    const div = document.createElement("div");
+    div.className = "message" + (cls ? " " + cls : "");
+    div.innerHTML = `<div class="bubble"></div>`;
+    div.querySelector(".bubble").textContent = text;
+    log.appendChild(div);
+    log.scrollTo({ top: 99999 });
+  };
+  if (payload.message) add("user", payload.message);
+  try {
+    const res = await fetch("/api/desk", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    add("", data.reply || "Something went wrong.");
+  } catch {
+    add("", "Ukkei could not reach its server.");
+  }
+}
+
 function activityPage() {
   if (isLive())
     return `${heading("Live lamp activity.", "Real SkyShade activity in this tab. Demo history is separate.")}<section class="panel">${activityItems()}</section>`;
@@ -1402,6 +1440,16 @@ function bind() {
       })[el.dataset.action]?.(),
     ),
   );
+  document.querySelectorAll("[data-desk]").forEach((el) =>
+    el.addEventListener("click", () => deskSend({ action: el.dataset.desk })),
+  );
+  document.querySelector("#desk-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = e.target.elements.message;
+    const message = input.value.trim();
+    input.value = "";
+    if (message) deskSend({ message });
+  });
   document.querySelector("#chat-form")?.addEventListener("submit", (e) => {
     e.preventDefault();
     sendChat(new FormData(e.target).get("message"));
@@ -1868,7 +1916,7 @@ async function sendChat(message) {
 window.addEventListener("hashchange", () => {
   const next = location.hash.slice(1);
   if (
-    ["home", "rooms", "cameras", "assistant", "activity", "settings"].includes(
+    ["home", "rooms", "cameras", "assistant", "desk", "activity", "settings"].includes(
       next,
     ) &&
     view !== next
@@ -1905,7 +1953,7 @@ window.addEventListener("storage", (e) => {
 });
 const initial = location.hash.slice(1);
 if (
-  ["home", "rooms", "cameras", "assistant", "activity", "settings"].includes(
+  ["home", "rooms", "cameras", "assistant", "desk", "activity", "settings"].includes(
     initial,
   )
 )

@@ -64,6 +64,10 @@ const server = http.createServer(async (req, res) => {
     let sent = false, error = null;
     try { await ir.send(action); sent = true; }
     catch (e) { error = e.message; console.log('lamp send failed:', e.message); }
+    if (sent && state.mood === 'chill') {
+      state.mood = 'startled';
+      setTimeout(() => { if (state.mood === 'startled') { state.mood = 'chill'; broadcast(); } }, 1400);
+    }
     broadcast();
     return json(res, sent ? 200 : 502, { ...state, sent, error });
   }
