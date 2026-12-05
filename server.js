@@ -65,6 +65,7 @@ function focusEnd() {
   focus.history.push({ at: focus.startedAt, minutes: Math.round((Date.now() - focus.startedAt) / 6000) / 10, focusedPct: total ? Math.round((100 * focus.focusedMs) / total) : 0, distractions: focus.distractions });
   focus.active = false;
 }
+let lastReactionAt = 0;   // when the cat last reacted to focus; the bedroom light follows only then
 let baseMood = 'chill';      // the lasting mood; taps and holds are brief and return to it
 let transientId = 0;
 const MEDIAPIPE = path.join(__dirname, 'node_modules', '@mediapipe', 'tasks-vision');
@@ -114,6 +115,7 @@ const server = http.createServer(async (req, res) => {
     const { mood, revert } = await readBody(req);   // revert: optional ms; the cat then goes back to its lasting mood
     if (!MOODS.includes(mood)) return json(res, 400, { error: 'mood must be one of ' + MOODS.join(', ') });
     const id = ++transientId;
+    if (mood === 'angry' || mood === 'happy') lastReactionAt = Date.now();
     state.mood = mood;
     if (!(Number(revert) > 0)) baseMood = mood;
     broadcast();
@@ -171,7 +173,10 @@ const server = http.createServer(async (req, res) => {
     if (!LAMP.includes(action)) return json(res, 400, { error: 'action must be one of ' + LAMP.join(', ') });
     state.lastLamp = action;
     let sent = false, error = null;
-    const bulb = syncBulb(action);   // runs alongside the infrared press
+    // The bedroom light follows the desk lamp only in focus mode: during a focus session, or right after the cat reacted
+    // (face tracker, voice, "I'm distracted"). Plain lamp commands from the chat or buttons change the desk lamp alone.
+    const inFocusMode = focus.active || Date.now() - lastReactionAt < 5000;
+    const bulb = inFocusMode ? syncBulb(action) : Promise.resolve(false);   // runs alongside the infrared press
     try { await ir.send(action); sent = true; }
     catch (e) { error = e.message; console.log('lamp send failed:', e.message); }
     if (sent && state.mood === 'chill') {
@@ -179,7 +184,7 @@ const server = http.createServer(async (req, res) => {
       setTimeout(() => { if (state.mood === 'startled') { state.mood = 'chill'; broadcast(); } }, 1400);
     }
     broadcast();
-    return json(res, sent ? 200 : 502, { ...state, sent, error, bulb: await bulb });
+    return json(res, sent ? 200 : 502, { ...state, sent, error, bulb: await bulb, focusMode: inFocusMode });
   }
 
   // static files
