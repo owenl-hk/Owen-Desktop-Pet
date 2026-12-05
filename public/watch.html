@@ -183,6 +183,16 @@ $('simdrift').onclick = () => simulate('drift');
 $('simfocus').onclick = () => simulate('focus');
 
 
+// The cat does not talk. It meows. The agent's voice is muted and a real cat sound plays for its mood.
+let lastMood = 'staring';
+const SOUND = { angry: 'grumpy', staring: 'grumpy', startled: 'grumpy', swipe: 'grumpy', happy: 'happy', belly: 'happy', groom: 'happy', curious: 'curious', chill: 'curious', yawn: null, sleepy: null };
+let lastMeow = 0;
+function meow() {
+  if (Date.now() - lastMeow < 4000) return;
+  lastMeow = Date.now();
+  const f = SOUND[lastMood] === undefined ? 'grumpy' : SOUND[lastMood];
+  if (f) { const a = new Audio('/sfx/' + f + '.mp3'); a.volume = 0.9; a.play().catch(() => {}); }
+}
 // ---- Talk to the cat (ElevenLabs agent, voice). The page handles two tools: set_lamp and set_mood. ----
 let convo = null;
 const talkStatus = $('talkStatus');
@@ -199,17 +209,18 @@ $('talk').onclick = async () => {
       connectionType: 'webrtc',
       clientTools: {
         set_lamp: async ({ action }) => { if (LAMPS.includes(action)) { lampNow = action; await post('/api/lamp', { action }); } return 'ok'; },
-        set_mood: async ({ mood }) => { if (MOODS.includes(mood)) await post('/api/mood', { mood, revert: 5000 }); return 'ok'; },
+        set_mood: async ({ mood }) => { lastMood = mood; if (MOODS.includes(mood)) await post('/api/mood', { mood, revert: 5000 }); return 'ok'; },
       },
       onMessage: ({ message, source }) => {
-        if (source === 'ai') post('/api/say', { text: message });
+        if (source === 'ai') $('heard').textContent = 'Meow. (the cat answered)';
         else $('heard').textContent = 'You said: ' + message;
       },
-      onModeChange: ({ mode }) => { try { if (convo && convo.setMicMuted) convo.setMicMuted(mode === 'speaking'); } catch (e) {} talkStatus.textContent = mode === 'speaking' ? 'The cat is talking…' : 'Listening. Say something.'; },
+      onModeChange: ({ mode }) => { try { if (convo && convo.setMicMuted) convo.setMicMuted(mode === 'speaking'); } catch (e) {} if (mode === 'speaking') meow(); talkStatus.textContent = mode === 'speaking' ? 'The cat is talking…' : 'Listening. Say something.'; },
       onDisconnect: () => { clearInterval(window.__meter); $('meterWrap').style.display = 'none'; $('typeForm').style.display = 'none'; talkStatus.textContent = 'Chat ended.'; $('hangup').style.display = 'none'; $('talk').style.display = ''; convo = null; },
       onError: (e) => { talkStatus.textContent = 'Voice problem: ' + (e && e.message ? e.message : e); },
     });
     window.__convo = convo;
+    try { convo.setVolume({ volume: 0 }); } catch (e) {}
     $('meterWrap').style.display = ''; $('typeForm').style.display = 'flex';
     clearInterval(window.__meter);
     window.__meter = setInterval(() => { try { $('meter').style.width = Math.min(100, Math.round(convo.getInputVolume() * 300)) + '%'; } catch (e) {} }, 150);

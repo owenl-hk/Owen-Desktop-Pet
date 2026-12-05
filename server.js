@@ -9,7 +9,7 @@ const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const MOODS = ['chill', 'angry', 'staring', 'sleepy', 'yawn', 'happy', 'startled', 'swipe', 'curious', 'groom', 'belly'];
 const LAMP = ir.BUTTONS;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.task': 'application/octet-stream', '.webp': 'image/webp' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.task': 'application/octet-stream', '.webp': 'image/webp', '.mp3': 'audio/mpeg' };
 
 const state = { mood: 'chill', lastLamp: null, attention: null, say: null };
 let baseMood = 'chill';      // the lasting mood; taps and holds are brief and return to it
