@@ -39,6 +39,8 @@
       <button id="stop">Stop</button>
       <button id="calib">Calibrate (look at the screen)</button>
       <label>Cat gets angry after <b id="nv">4</b> s <input type="range" id="n" min="2" max="15" value="4"></label>
+      <label><input type="checkbox" id="optClosed"> Also count closed eyes as drifting</label>
+      <label><input type="checkbox" id="optAway"> Also count looking sideways or down as drifting</label>
       <label><input type="checkbox" id="auto" checked> Change the desk lamp automatically (red when drifting, white when back)</label>
       <p class="small">Demo backup, if the camera misbehaves:</p>
       <button id="simdrift">Simulate drift</button>
@@ -95,13 +97,24 @@ function analyse() {
   const closed = (score(bl, 'eyeBlinkLeft') + score(bl, 'eyeBlinkRight')) / 2;
   const p = pose(lm);
   lastAnalysis = { yaw: p.yaw, pitch: p.pitch, closed };
-  if (closed > 0.55) return Object.assign(lastAnalysis, { ok: false, reason: 'eyes closed' });
-  if (Math.abs(p.yaw - base.yaw) > 0.14) return Object.assign(lastAnalysis, { ok: false, reason: 'looking sideways' });
-  if (p.pitch - base.pitch > 0.12) return Object.assign(lastAnalysis, { ok: false, reason: 'looking down' });
-  return Object.assign(lastAnalysis, { ok: true, reason: 'eyes on screen' });
+  if ($('optClosed').checked && closed > 0.55) return Object.assign(lastAnalysis, { ok: false, reason: 'eyes closed' });
+  if ($('optAway').checked && Math.abs(p.yaw - base.yaw) > 0.14) return Object.assign(lastAnalysis, { ok: false, reason: 'looking sideways' });
+  if ($('optAway').checked && p.pitch - base.pitch > 0.12) return Object.assign(lastAnalysis, { ok: false, reason: 'looking down' });
+  return Object.assign(lastAnalysis, { ok: true, reason: 'face in view' });
 }
 
-function lamp(a) { if ($('auto').checked) post('/api/lamp', { action: a }); }
+let lampNow = null;
+async function lamp(a) {
+  if (!$('auto').checked) return;
+  lampNow = a;
+  for (let i = 0; i < 2; i++) {            // try twice: a single missed infrared signal should not strand the lamp
+    try {
+      const r = await fetch('/api/lamp', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action: a }) });
+      if (r.ok) return;
+    } catch (e) {}
+    await new Promise((r) => setTimeout(r, 1200));
+  }
+}
 
 function loop() {
   requestAnimationFrame(loop);
@@ -113,7 +126,7 @@ function loop() {
   if (a.ok) {
     driftSince = null;
     if (focusSince === null) focusSince = t;
-    if (angry && t - focusSince > 2500) {           // back on task for 2.5 s: calm down
+    if (angry && t - focusSince > (sim ? 0 : 1500)) {   // back on task: calm down (instant when simulating)
       angry = false; post('/api/mood', { mood: 'chill' }); lamp('white');
     }
     statusEl.textContent = angry ? 'Calming down…' : 'Focused'; statusEl.className = angry ? 'drifting' : 'focused';
@@ -135,12 +148,15 @@ function loop() {
 }
 
 $('start').onclick = () => {
+  sim = null;
   running = true; angry = false; driftSince = focusSince = null;
   post('/api/mood', { mood: 'chill' }); lamp('white');
   statusEl.textContent = 'Watching…'; detailEl.textContent = '';
 };
 $('stop').onclick = () => {
-  running = false; angry = false; statusEl.textContent = 'Stopped'; statusEl.className = ''; detailEl.textContent = '';
+  const wasRed = angry || lampNow === 'red';
+  sim = null; running = false; angry = false;
+  if (wasRed || lampNow !== 'white') lamp('white'); statusEl.textContent = 'Stopped'; statusEl.className = ''; detailEl.textContent = '';
   post('/api/mood', { mood: 'chill' });
 };
 $('calib').onclick = async () => {
@@ -155,8 +171,9 @@ $('calib').onclick = async () => {
   if (ys.length) { base = { yaw: ys.reduce((a, b) => a + b) / ys.length, pitch: ps.reduce((a, b) => a + b) / ps.length }; detailEl.textContent = 'Calibrated.'; }
   else detailEl.textContent = 'No face seen. Sit in front of the camera and try again.';
 };
-$('simdrift').onclick = () => { sim = 'drift'; if (!running) $('start').click(); };
-$('simfocus').onclick = () => { sim = 'focus'; if (!running) $('start').click(); };
+function simulate(kind) { if (!running) $('start').click(); sim = kind; }
+$('simdrift').onclick = () => simulate('drift');
+$('simfocus').onclick = () => simulate('focus');
 
 setup().catch((e) => { loadEl.textContent = 'Camera or model problem: ' + e.message; post('/api/attention', { status: 'error', reason: String(e.message).slice(0, 40) }); });
 </script>
