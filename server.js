@@ -35,6 +35,14 @@ function json(res, code, obj) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  // The lamp, the camera page and the control page only work from this Mac. The pet page works for anyone on the wifi.
+  const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+  if (url.pathname === '/control') url.pathname = '/control.html';
+  if (url.pathname === '/watch') url.pathname = '/watch.html';
+  if (!local && ['/api/lamp', '/api/attention', '/control.html', '/watch.html'].includes(url.pathname)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    return res.end('This only works on the computer running the cat.');
+  }
 
   if (url.pathname === '/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
