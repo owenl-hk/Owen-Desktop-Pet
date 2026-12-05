@@ -1171,7 +1171,7 @@ function focusPanelHtml(f) {
     : "";
   const events = (f.events || []).length ? `<ul class="quiet" style="padding-left:18px;margin:8px 0">${f.events.map((e) => `<li>${esc(e.text)}</li>`).join("")}</ul>` : "";
   const hist = (f.history || []).length ? `<h3 style="margin-top:12px">Earlier today</h3><ul class="quiet" style="padding-left:18px">${f.history.map((h) => `<li>${h.minutes} min, ${h.focusedPct}% focused, ${h.distractions} distractions</li>`).join("")}</ul>` : "";
-  return `<h2>Focus session</h2><p class="quiet">${status}</p>${stats}${events}<div class="form-actions"><button class="btn" data-focus="${f.active ? "stop" : "start"}">${f.active ? "End session" : "Start focus session"}</button><a class="text-link" href="${watchUrl}" target="_blank" rel="noopener">Open the focus watcher ↗</a></div>${hist}`;
+  return `<h2>Focus session</h2><p class="quiet">${status}</p>${stats}${events}<div class="form-actions"><button class="btn" data-focus="${f.active ? "stop" : "start"}" ${f.watching ? 'data-watching="1"' : ""}>${f.active ? "End session" : "Start focus session"}</button><a class="text-link" href="${watchUrl}" target="_blank" rel="noopener">Open the focus watcher ↗</a></div>${hist}`;
 }
 let focusTimer = null;
 function pollFocus() {
@@ -1194,6 +1194,8 @@ function pollFocus() {
     const b = e.target.closest("[data-focus]");
     if (!b) return;
     b.disabled = true;
+    // Starting a session also opens the camera watcher, unless it is already running.
+    if (b.dataset.focus === "start" && !b.dataset.watching) window.open(`${location.protocol}//${location.hostname}:3000/watch`, "catwatch");
     await fetch("/api/desk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ focus: b.dataset.focus }) }).catch(() => {});
     tick();
   });

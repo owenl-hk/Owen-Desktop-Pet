@@ -53,11 +53,34 @@ export function parseFocus(message) {
   return null;
 }
 
+// Same words as the cat's own page: telling Ukkei you are distracted makes the lamp red and the cat angry.
+const DISTRACTED = /distract|this track|tell me off|tell off|scold|lazy|procrastinat|not (focus|working|studying)|can'?t focus|bored|scroll|tiktok|tik tok|instagram|youtube|netflix|social media|gaming/;
+const FOCUSING = /\b(focus|focusing|focused|concentrat\w*|studying|revis\w*|homework|back to work|productive)\b/;
+async function catPost(path, body) {
+  return fetch(`${CAT_URL}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+}
+async function reactCommand(kind) {
+  const red = kind === "distracted";
+  try {
+    await catPost("/api/mood", { mood: red ? "angry" : "happy", revert: red ? 6000 : 4000 });
+    if (red) await catPost("/api/focus", { action: "distracted" });
+    const res = await catPost("/api/lamp", { action: red ? "red" : "white" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.sent) return { ok: false, reply: "The desk lamp did not answer. Check the ESP32 cable." };
+    return { ok: true, action: red ? "red" : "white", reply: red ? "Caught you. The cat is angry and the lamp is red. Back to it." : "Nice. The lamp is white and the cat is happy." };
+  } catch {
+    return { ok: false, reply: "The cat server is not running, so the lamp cannot be reached." };
+  }
+}
+
 export async function deskCommand(body) {
   if (body?.focus === "start" || body?.focus === "stop") return focusCommand(body.focus);
   if (typeof body?.message === "string") {
     const f = parseFocus(body.message.slice(0, 300));
     if (f) return focusCommand(f);
+    const m = body.message.slice(0, 300).toLowerCase();
+    if (DISTRACTED.test(m)) return reactCommand("distracted");
+    if (FOCUSING.test(m) && !/\b(red|white|dim|bright)\b/.test(m)) return reactCommand("focused");
   }
   let action = null;
   if (typeof body?.action === "string") action = ACTIONS.includes(body.action) ? body.action : null;

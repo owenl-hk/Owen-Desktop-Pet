@@ -115,7 +115,10 @@ const server = http.createServer(async (req, res) => {
         Object.assign(focus, { active: true, startedAt: Date.now(), focusedMs: 0, driftMs: 0, lostMs: 0, distractions: 0, events: [], lastAt: 0 });
         focus.events.push({ at: Date.now(), text: 'Focus session started' });
       } else if (action === 'stop') { focusEnd(); }
-      else if (action !== 'start') return json(res, 400, { error: 'action must be start or stop' });
+      else if (action === 'distracted') {   // the person said so (voice or Ukkei chat): counts like a camera-seen distraction
+        if (focus.active) { focus.distractions++; focus.events.push({ at: Date.now(), text: 'You said you were distracted' }); }
+      }
+      else if (action !== 'start') return json(res, 400, { error: 'action must be start, stop or distracted' });
       return json(res, 200, focusView());
     }
   }

@@ -228,6 +228,7 @@ async function react(text, fromInterim) {
   if (!r) return false;
   lastReact = Date.now();
   lastMood = r.mood; await post('/api/mood', { mood: r.mood, revert: r.revert });
+  if (r.name === 'angry') post('/api/focus', { action: 'distracted' });
   if (r.lamp) { lampNow = r.lamp; await post('/api/lamp', { action: r.lamp }); }
   return true;
 }
