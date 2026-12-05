@@ -205,7 +205,7 @@ $('talk').onclick = async () => {
         if (source === 'ai') post('/api/say', { text: message });
         else $('heard').textContent = 'You said: ' + message;
       },
-      onModeChange: ({ mode }) => { talkStatus.textContent = mode === 'speaking' ? 'The cat is talking…' : 'Listening. Say something.'; },
+      onModeChange: ({ mode }) => { try { if (convo && convo.setMicMuted) convo.setMicMuted(mode === 'speaking'); } catch (e) {} talkStatus.textContent = mode === 'speaking' ? 'The cat is talking…' : 'Listening. Say something.'; },
       onDisconnect: () => { clearInterval(window.__meter); $('meterWrap').style.display = 'none'; $('typeForm').style.display = 'none'; talkStatus.textContent = 'Chat ended.'; $('hangup').style.display = 'none'; $('talk').style.display = ''; convo = null; },
       onError: (e) => { talkStatus.textContent = 'Voice problem: ' + (e && e.message ? e.message : e); },
     });
