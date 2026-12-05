@@ -1011,7 +1011,7 @@ function homePage() {
     .map(deviceCard)
     .join(
       "",
-    )}</section></div><aside class="side-column"><section class="panel assistant-teaser"><div class="sparkle">${icon("spark")}</div><h2>Just ask Ukkei.</h2><p>“Make it warm orange.”<br>A calmer way to control your bedroom Skyshade light.</p><button class="btn" data-nav="assistant">${icon("spark")} Try the assistant ${icon("arrow")}</button><div class="hint">Built-in demo commands. No paid AI or live connection required.</div></section><section class="panel"><div class="panel-head"><h2>Around your home</h2><button class="text-link" data-nav="activity">View all</button></div>${activityItems(3)}</section><section class="guide"><h3 class="inline-icon">${icon("shield")} Made for a real home</h3><p>Smart devices and retrofit ideas, together. Try every control safely before connecting any hardware.</p></section></aside></div>`;
+    )}</section></div><aside class="side-column"><section class="panel assistant-teaser"><div class="sparkle">${icon("spark")}</div><h2>Just ask Ukkei.</h2><p>“Make it warm orange.”<br>A calmer way to control your bedroom Skyshade light.</p><button class="btn" data-nav="assistant">${icon("spark")} Try the assistant ${icon("arrow")}</button><div class="hint">Built-in demo commands. No paid AI or live connection required.</div></section><section class="panel"><div class="panel-head"><h2>Desk lamp</h2>${icon("spark")}</div><p class="quiet">A real lamp on a real desk, not simulated. Your cat watches over it.</p><div class="prompts" style="margin-top:12px">${DESK_BUTTONS.map(([a, l]) => `<button data-desk="${a}">${l}</button>`).join("")}</div><button class="text-link" data-nav="desk" style="margin-top:10px">Open the desk cat ${icon("arrow")}</button></section><section class="panel"><div class="panel-head"><h2>Around your home</h2><button class="text-link" data-nav="activity">View all</button></div>${activityItems(3)}</section><section class="guide"><h3 class="inline-icon">${icon("shield")} Made for a real home</h3><p>Smart devices and retrofit ideas, together. Try every control safely before connecting any hardware.</p></section></aside></div>`;
 }
 function scenes() {
   return `<section class="scene-list" aria-label="Scenes">${[
@@ -1178,9 +1178,11 @@ async function deskSend(payload) {
       body: JSON.stringify(payload),
     });
     const data = await res.json();
-    add("", data.reply || "Something went wrong.");
+    if (log) add("", data.reply || "Something went wrong.");
+    else toast(data.reply || "Something went wrong.");
   } catch {
-    add("", "Ukkei could not reach its server.");
+    if (log) add("", "Ukkei could not reach its server.");
+    else toast("Ukkei could not reach its server.");
   }
 }
 

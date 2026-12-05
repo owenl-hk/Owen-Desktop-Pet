@@ -18,7 +18,7 @@
   .cat img { position:absolute; left:0; bottom:0; width:100%; height:100%; object-fit:contain; object-position:center bottom;
     opacity:0; transition:opacity .45s ease; pointer-events:none; }
   .cat img.on { opacity:1; }
-  .cat img.blink { transition:none; }
+  .cat img.blink { transition:opacity .11s ease-in-out; }
   @keyframes breathe { 0%,100% { transform:scale(1); } 50% { transform:scale(1.018); } }
   .say { position:absolute; left:0; right:0; bottom:0; padding:44px 22px calc(18px + env(safe-area-inset-bottom)); font-size:26px; line-height:1.2; font-weight:700;
     background:linear-gradient(to top, rgba(36,24,18,.92), rgba(36,24,18,0)); text-align:center; }
@@ -66,19 +66,17 @@
 
   // blink now and then, only when the eyes are open or half open
   function setBlink(im, on) { im.className = on ? 'blink on' : 'blink'; }
+  // A blink is the eyelid closing a little, closing fully, then opening again, all eased.
+  function lid(half, shut, ms) { setTimeout(function () { setBlink(blinkHalf, half); setBlink(blinkShut, shut); }, ms); }
   function blink() {
     var m = shown();
-    if (m === 'staring') {
-      setBlink(blinkHalf, true);
-      setTimeout(function () { setBlink(blinkHalf, false); setBlink(blinkShut, true); }, 70);
-      setTimeout(function () { setBlink(blinkShut, false); setBlink(blinkHalf, true); }, 190);
-      setTimeout(function () { setBlink(blinkHalf, false); }, 260);
-    } else if (m === 'chill') {
-      setBlink(blinkShut, true);
-      setTimeout(function () { setBlink(blinkShut, false); }, 140);
+    if (m === 'staring') {          // eyes wide: half, closed, half, open
+      lid(true, false, 0); lid(true, true, 110); lid(true, true, 190); lid(true, false, 260); lid(false, false, 380);
+    } else if (m === 'chill') {     // eyes already half closed: closed, open
+      lid(false, true, 0); lid(false, true, 150); lid(false, false, 230);
     }
   }
-  (function loopBlink() { setTimeout(function () { blink(); loopBlink(); }, 2500 + Math.random() * 3500); })();
+  (function loopBlink() { setTimeout(function () { blink(); if (Math.random() < 0.2) setTimeout(blink, 650); loopBlink(); }, 2800 + Math.random() * 3600); })();
 
   // a lazy cat does small things on its own while calm (this screen only)
   var IDLE = ['groom', 'yawn', 'curious'];
