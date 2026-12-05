@@ -6,3 +6,4 @@ secrets.yaml
 node_modules/
 .DS_Store
 .esphome/
+public/voice-config.local.json

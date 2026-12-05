@@ -50,18 +50,22 @@
   function overlay(src) { var im = new Image(); im.src = src; im.className = 'blink'; im.alt = ''; cat.appendChild(im); return im; }
   var blinkHalf = overlay('/cat/chill.webp'), blinkShut = overlay('/cat/sleepy.webp');
 
-  var serverMood = 'chill', local = null, lastLamp = null;
+  var serverMood = 'chill', local = null, lastLamp = null, spoken = null, spokenAt = 0;
   function shown() { return local || serverMood; }
   function render() {
     var m = shown();
     for (var k in imgs) imgs[k].className = (k === m) ? 'on' : '';
-    say.textContent = LINES[m] || '';
+    say.textContent = (spoken && Date.now() - spokenAt < 8000) ? spoken : (LINES[m] || '');
     if (TINT[lastLamp]) stage.style.background = TINT[lastLamp];
   }
 
   var es = new EventSource('/events');
   es.onopen = function () { link.className = 'link up'; };
-  es.onmessage = function (e) { var s = JSON.parse(e.data); serverMood = s.mood; lastLamp = s.lastLamp; local = null; render(); };
+  es.onmessage = function (e) {
+    var s = JSON.parse(e.data); serverMood = s.mood; lastLamp = s.lastLamp; local = null;
+    if (s.say && s.say.at !== spokenAt) { spoken = s.say.text; spokenAt = s.say.at; setTimeout(render, 8100); }
+    render();
+  };
   es.onerror = function () { link.className = 'link'; };
 
   // blink now and then, only when the eyes are open or half open

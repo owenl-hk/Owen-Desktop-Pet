@@ -11,7 +11,7 @@ const MOODS = ['chill', 'angry', 'staring', 'sleepy', 'yawn', 'happy', 'startled
 const LAMP = ir.BUTTONS;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.task': 'application/octet-stream', '.webp': 'image/webp' };
 
-const state = { mood: 'chill', lastLamp: null, attention: null };
+const state = { mood: 'chill', lastLamp: null, attention: null, say: null };
 const MEDIAPIPE = path.join(__dirname, 'node_modules', '@mediapipe', 'tasks-vision');
 const clients = new Set();
 
@@ -39,7 +39,7 @@ const server = http.createServer(async (req, res) => {
   const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
   if (url.pathname === '/control') url.pathname = '/control.html';
   if (url.pathname === '/watch') url.pathname = '/watch.html';
-  if (!local && ['/api/lamp', '/api/attention', '/control.html', '/watch.html'].includes(url.pathname)) {
+  if (!local && ['/api/lamp', '/api/attention', '/api/say', '/voice-config.local.json', '/control.html', '/watch.html'].includes(url.pathname)) {
     res.writeHead(403, { 'Content-Type': 'text/plain' });
     return res.end('This only works on the computer running the cat.');
   }
@@ -72,6 +72,13 @@ const server = http.createServer(async (req, res) => {
     state.attention = { status: String(b.status || '').slice(0, 20), reason: String(b.reason || '').slice(0, 40), at: Date.now() };
     if (prev !== state.attention.status) console.log('attention:', state.attention.status, state.attention.reason);
     return json(res, 200, state.attention);
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/say') {
+    const b = await readBody(req);
+    state.say = { text: String(b.text || '').slice(0, 200), at: Date.now() };
+    broadcast();
+    return json(res, 200, state.say);
   }
 
   if (req.method === 'POST' && url.pathname === '/api/lamp') {
