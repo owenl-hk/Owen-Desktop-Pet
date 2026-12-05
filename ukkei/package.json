@@ -1,0 +1,22 @@
+{
+  "name": "ukkei-independent-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "build": "node --check public/app.js && node --check server/index.js && npm --prefix ../../cameras-app run build:ukkei",
+    "test": "node --test tests/*.test.js",
+    "build:showcase": "npm run build && node scripts/build-showcase.mjs",
+    "build:ios": "npm run build && node scripts/build-showcase.mjs --ios"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "dependencies": {
+    "hls.js": "1.7.4"
+  }
+}
