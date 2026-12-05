@@ -1,0 +1,80 @@
+// Desk-cat server. Mac runs it; the old iPhone opens http://<mac-ip>:3000 to see the cat.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+
+const PORT = process.env.PORT || 3000;
+const PUBLIC = path.join(__dirname, 'public');
+const MOODS = ['chill', 'angry', 'staring', 'sleepy'];
+const LAMP = ['power', 'bright', 'dim'];
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp4': 'video/mp4' };
+
+const state = { mood: 'chill', lastLamp: null };
+const clients = new Set();
+
+function broadcast() {
+  const msg = `data: ${JSON.stringify(state)}\n\n`;
+  for (const c of clients) c.write(msg);
+}
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    let b = '';
+    req.on('data', (d) => { b += d; if (b.length > 10000) req.destroy(); });
+    req.on('end', () => { try { resolve(JSON.parse(b || '{}')); } catch { resolve({}); } });
+  });
+}
+
+function json(res, code, obj) {
+  res.writeHead(code, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(obj));
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+
+  if (url.pathname === '/events') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    res.write(`data: ${JSON.stringify(state)}\n\n`);
+    clients.add(res);
+    req.on('close', () => clients.delete(res));
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, state);
+
+  if (req.method === 'POST' && url.pathname === '/api/mood') {
+    const { mood } = await readBody(req);
+    if (!MOODS.includes(mood)) return json(res, 400, { error: 'mood must be one of ' + MOODS.join(', ') });
+    state.mood = mood;
+    broadcast();
+    return json(res, 200, state);
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/lamp') {
+    const { action } = await readBody(req);
+    if (!LAMP.includes(action)) return json(res, 400, { error: 'action must be one of ' + LAMP.join(', ') });
+    state.lastLamp = action;
+    console.log('lamp:', action, '(IR not wired yet, nothing sent)');
+    broadcast();
+    return json(res, 200, { ...state, sent: false });
+  }
+
+  // static files
+  let file = url.pathname === '/' ? '/index.html' : url.pathname;
+  const full = path.normalize(path.join(PUBLIC, file));
+  if (!full.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
+  fs.readFile(full, (err, data) => {
+    if (err) { res.writeHead(404); return res.end('not found'); }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(full)] || 'application/octet-stream' });
+    res.end(data);
+  });
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`Cat server on port ${PORT}`);
+  console.log(`  Mac:   http://localhost:${PORT}/control`);
+  for (const list of Object.values(os.networkInterfaces()))
+    for (const i of list) if (i.family === 'IPv4' && !i.internal) console.log(`  Phone: http://${i.address}:${PORT}/`);
+});
