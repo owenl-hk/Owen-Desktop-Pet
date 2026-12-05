@@ -48,6 +48,7 @@
       <p class="small" id="talkStatus">Uses your microphone. The cat answers out loud.</p>
       <div id="meterWrap" style="display:none !important"><div class="small">Mic level (should move when you talk):</div><div style="height:8px;background:#4a3427;border-radius:4px;overflow:hidden"><div id="meter" style="height:8px;width:0;background:#8fd16f"></div></div></div>
       <p class="small" id="heard" style="min-height:20px"></p>
+      <p class="small" id="reply" style="min-height:20px;opacity:.8"></p>
       <form id="typeForm" style="display:none;gap:8px"><input id="typeBox" placeholder="Or type to the cat…" style="flex:1;padding:9px;border-radius:10px;border:0"><button>Send</button></form>
       <p class="small">Demo backup, if the camera misbehaves:</p>
       <button id="simdrift">Simulate drift</button>
@@ -198,6 +199,16 @@ let convo = null;
 const talkStatus = $('talkStatus');
 const LAMPS = ['red', 'white', 'dim', 'bright', 'power'];
 const MOODS = ['chill','angry','staring','sleepy','yawn','happy','startled','swipe','curious','groom','belly'];
+// Sure-fire rules: the page reacts to these words itself, so the lamp never depends on the agent choosing to call a tool.
+async function react(text) {
+  const t = text.toLowerCase();
+  if (/distract|tell me off|scold|not (focus|working)|procrastinat|bored|phone|scroll/.test(t)) {
+    lastMood = 'angry'; await post('/api/mood', { mood: 'angry', revert: 6000 }); lampNow = 'red'; await post('/api/lamp', { action: 'red' });
+  } else if (/\b(focus|focusing|focused|working|studying|lock(ing)? in|back to work)\b/.test(t)) {
+    lastMood = 'happy'; await post('/api/mood', { mood: 'happy', revert: 4000 }); lampNow = 'white'; await post('/api/lamp', { action: 'white' });
+  }
+}
+function said(t) { $('heard').textContent = 'You said: ' + t; react(t).catch(() => {}); if (convo) convo.sendUserMessage(t); }
 let rec = null, listening = false;
 function startHearing() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -207,7 +218,7 @@ function startHearing() {
     for (let i = ev.resultIndex; i < ev.results.length; i++) {
       if (!ev.results[i].isFinal) continue;
       const t = ev.results[i][0].transcript.trim();
-      if (t && convo) { $('heard').textContent = 'You said: ' + t; convo.sendUserMessage(t); }
+      if (t && convo) said(t);
     }
   };
   rec.onerror = (ev) => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { listening = false; talkStatus.textContent = 'Microphone blocked. Allow it for localhost, or type below.'; } };
@@ -228,7 +239,7 @@ $('talk').onclick = async () => {
         set_lamp: async ({ action }) => { if (LAMPS.includes(action)) { lampNow = action; await post('/api/lamp', { action }); } return 'ok'; },
         set_mood: async ({ mood }) => { lastMood = mood; if (MOODS.includes(mood)) await post('/api/mood', { mood, revert: 5000 }); return 'ok'; },
       },
-      onMessage: ({ message, source }) => { if (source === 'ai') { meow(); setTimeout(meow, 0); } },
+      onMessage: ({ message, source }) => { if (source === 'ai') { meow(); $('reply').textContent = 'Cat thinks: ' + message; } },
       onDisconnect: () => { listening = false; try { rec && rec.stop(); } catch (e) {} $('typeForm').style.display = 'none'; talkStatus.textContent = 'Chat ended.'; $('hangup').style.display = 'none'; $('talk').style.display = ''; convo = null; },
       onError: (e) => { talkStatus.textContent = 'Problem: ' + (e && e.message ? e.message : e); },
     });
@@ -241,7 +252,7 @@ $('talk').onclick = async () => {
     talkStatus.textContent = 'Could not start: ' + e.message;
   }
 };
-$('typeForm').onsubmit = (e) => { e.preventDefault(); const t = $('typeBox').value.trim(); if (t && convo) { convo.sendUserMessage(t); $('heard').textContent = 'You typed: ' + t; $('typeBox').value = ''; } };
+$('typeForm').onsubmit = (e) => { e.preventDefault(); const t = $('typeBox').value.trim(); if (t && convo) { said(t); $('typeBox').value = ''; } };
 $('hangup').onclick = async () => { listening = false; try { rec && rec.stop(); } catch (e) {} if (convo) await convo.endSession(); };
 
 setup().catch((e) => { loadEl.textContent = 'Camera or model problem: ' + e.message; post('/api/attention', { status: 'error', reason: String(e.message).slice(0, 40) }); });
