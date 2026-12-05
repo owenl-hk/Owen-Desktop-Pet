@@ -14,11 +14,16 @@ try { CAT_TOKEN = fs.readFileSync(path.join(__dirname, 'cat-token.local'), 'utf8
 const SYNC_URL = process.env.UKKEI_SYNC_URL || 'http://cl0ud:4180';
 async function syncBulb(color) {
   if (!CAT_TOKEN || (color !== 'red' && color !== 'white')) return false;
-  try {
-    const r = await fetch(SYNC_URL + '/api/desk/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cat-Token': CAT_TOKEN }, body: JSON.stringify({ color }), signal: AbortSignal.timeout(8000) });
-    if (!r.ok) console.log('bulb sync refused:', r.status);
-    return r.ok;
-  } catch (e) { console.log('bulb sync failed:', e.message); return false; }
+  for (let attempt = 0; attempt < 2; attempt++) {   // one retry: a restart or a hiccup should not strand the bedroom light
+    try {
+      const r = await fetch(SYNC_URL + '/api/desk/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cat-Token': CAT_TOKEN }, body: JSON.stringify({ color }), signal: AbortSignal.timeout(8000) });
+      if (r.ok) { state.bulbOk = true; return true; }
+      console.log('bulb sync refused:', r.status);
+    } catch (e) { console.log('bulb sync failed:', e.message); }
+    await new Promise((res) => setTimeout(res, 1500));
+  }
+  state.bulbOk = false;
+  return false;
 }
 function tailnetOk(req) {
   const a = (req.socket.remoteAddress || '').replace('::ffff:', '');
