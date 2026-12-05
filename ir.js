@@ -21,6 +21,7 @@ function open() {
         if (line.startsWith('RX ')) console.log('IR heard:', line);
         if (waiting && /^(OK|ERR)/.test(line.replace(/^[^OE]*/, ''))) {
           const w = waiting; waiting = null;
+          clearTimeout(w.timer);
           w.resolve(line.replace(/^[^OE]*/, ''));
           next();
         }
@@ -35,10 +36,10 @@ function open() {
 
 function next() {
   if (waiting || !queue.length) return;
-  waiting = queue.shift();
-  port.write(waiting.line + '\n');
-  waiting.timer = setTimeout(() => {
-    if (waiting) { const w = waiting; waiting = null; w.reject(new Error('IR hub did not answer')); next(); }
+  const w = waiting = queue.shift();
+  port.write(w.line + '\n');
+  w.timer = setTimeout(() => {
+    if (waiting === w) { waiting = null; w.reject(new Error('IR hub did not answer')); next(); }
   }, 12000);
 }
 
