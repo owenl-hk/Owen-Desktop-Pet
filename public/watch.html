@@ -157,18 +157,30 @@ function loop() {
   }
 }
 
-$('start').onclick = () => {
+function startWatch() {
   sim = null;
   running = true; angry = false; driftSince = focusSince = null;
   post('/api/mood', { mood: 'chill' }); lamp('white');
   statusEl.textContent = 'Watching…'; detailEl.textContent = '';
-};
-$('stop').onclick = () => {
+}
+function stopWatch() {
   const wasRed = angry || lampNow === 'red';
   sim = null; running = false; angry = false;
   if (wasRed || lampNow !== 'white') lamp('white'); statusEl.textContent = 'Stopped'; statusEl.className = ''; detailEl.textContent = '';
   post('/api/mood', { mood: 'chill' });
-};
+}
+// Start and Stop here also start and stop the focus session that the Ukkei app shows. The Ukkei app can start and stop this page too.
+let localAt = 0;
+$('start').onclick = () => { localAt = Date.now(); startWatch(); post('/api/focus', { action: 'start' }); };
+$('stop').onclick = () => { localAt = Date.now(); stopWatch(); post('/api/focus', { action: 'stop' }); };
+setInterval(async () => {
+  if (Date.now() - localAt < 4000 || !landmarker) return;
+  try {
+    const f = await (await fetch('/api/focus')).json();
+    if (f.active && !running) startWatch();
+    else if (!f.active && running) stopWatch();
+  } catch (e) {}
+}, 2000);
 $('calib').onclick = async () => {
   detailEl.textContent = 'Look at the screen for 2 seconds…';
   const ys = [], ps = [];

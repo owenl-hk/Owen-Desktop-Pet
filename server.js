@@ -12,6 +12,25 @@ const LAMP = ir.BUTTONS;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.task': 'application/octet-stream', '.webp': 'image/webp', '.mp3': 'audio/mpeg' };
 
 const state = { mood: 'chill', lastLamp: null, attention: null, say: null };
+// Focus session: the Ukkei app starts and stops it, the camera page fills it in from attention reports.
+const focus = { active: false, startedAt: null, focusedMs: 0, driftMs: 0, lostMs: 0, distractions: 0, events: [], lastAt: 0, history: [] };
+function focusView() {
+  const now = Date.now(), total = focus.focusedMs + focus.driftMs + focus.lostMs;
+  const watching = !!(state.attention && now - state.attention.at < 4000 && state.attention.status !== 'error');
+  return {
+    active: focus.active, watching, elapsedMs: focus.active ? now - focus.startedAt : 0,
+    focusedMs: focus.focusedMs, lostMs: focus.lostMs, distractions: focus.distractions,
+    focusedPct: total ? Math.round((100 * focus.focusedMs) / total) : 0,
+    status: state.attention ? state.attention.status : null, reason: state.attention ? state.attention.reason : null,
+    events: focus.events.slice(-6), history: focus.history.slice(-5).reverse(),
+  };
+}
+function focusEnd() {
+  if (!focus.active) return;
+  const total = focus.focusedMs + focus.driftMs + focus.lostMs;
+  focus.history.push({ at: focus.startedAt, minutes: Math.round((Date.now() - focus.startedAt) / 6000) / 10, focusedPct: total ? Math.round((100 * focus.focusedMs) / total) : 0, distractions: focus.distractions });
+  focus.active = false;
+}
 let baseMood = 'chill';      // the lasting mood; taps and holds are brief and return to it
 let transientId = 0;
 const MEDIAPIPE = path.join(__dirname, 'node_modules', '@mediapipe', 'tasks-vision');
@@ -72,9 +91,33 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/api/attention') {
     const b = await readBody(req);
     const prev = state.attention && state.attention.status;
+    const nowMs = Date.now();
+    if (focus.active && state.attention && focus.lastAt) {
+      const d = Math.min(nowMs - focus.lastAt, 3000), st = String(b.status || '');
+      if (st === 'focused') focus.focusedMs += d; else if (st === 'lost') focus.lostMs += d; else if (st === 'drifting') focus.driftMs += d;
+    }
+    if (focus.active && String(b.status) === 'lost' && prev !== 'lost') {
+      focus.distractions++;
+      focus.events.push({ at: nowMs, text: 'Lost focus' + (b.reason ? ': ' + String(b.reason).slice(0, 40) : '') });
+    }
+    focus.lastAt = nowMs;
     state.attention = { status: String(b.status || '').slice(0, 20), reason: String(b.reason || '').slice(0, 40), at: Date.now() };
     if (prev !== state.attention.status) console.log('attention:', state.attention.status, state.attention.reason);
     return json(res, 200, state.attention);
+  }
+
+  if (url.pathname === '/api/focus') {
+    if (req.method === 'GET') { res.setHeader('Access-Control-Allow-Origin', '*'); return json(res, 200, focusView()); }
+    if (req.method === 'POST') {
+      if (!local) { res.writeHead(403, { 'Content-Type': 'text/plain' }); return res.end('This only works on the computer running the cat.'); }
+      const { action } = await readBody(req);
+      if (action === 'start' && !focus.active) {
+        Object.assign(focus, { active: true, startedAt: Date.now(), focusedMs: 0, driftMs: 0, lostMs: 0, distractions: 0, events: [], lastAt: 0 });
+        focus.events.push({ at: Date.now(), text: 'Focus session started' });
+      } else if (action === 'stop') { focusEnd(); }
+      else if (action !== 'start') return json(res, 400, { error: 'action must be start or stop' });
+      return json(res, 200, focusView());
+    }
   }
 
   if (req.method === 'POST' && url.pathname === '/api/say') {

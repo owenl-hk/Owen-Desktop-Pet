@@ -1157,7 +1157,46 @@ const DESK_BUTTONS = [
 ];
 function deskPage() {
   const catUrl = `${location.protocol}//${location.hostname}:3000/`;
-  return `${heading("Your desk, looked after.", "A real lamp and a cat who notices when you drift.")}<div class="chat-layout"><section class="chat-shell" aria-label="Desk lamp"><div class="chat-header"><span class="device-icon">${icon("spark")}</span><div><strong>Desk lamp</strong><small>Real lamp · ESP32 infrared · Not simulated</small></div></div><div class="messages" role="log" aria-live="polite" id="desk-log"><div class="message"><div class="bubble">Try “red focus”, “white light”, “dim it” or “brighter”. I press the real lamp.</div><small>Ukkei</small></div></div><div class="prompts">${DESK_BUTTONS.map(([a, l]) => `<button data-desk="${a}">${l}</button>`).join("")}</div><form class="chat-form" id="desk-form"><input name="message" placeholder="Ask about your desk lamp…" autocomplete="off" maxlength="300" aria-label="Message to Ukkei about the desk lamp" required><button type="submit" aria-label="Send message">${icon("send")}</button></form><p class="chat-disclaimer">Only five lamp buttons can run: red, white, dim, bright, on/off.</p></section><aside class="chat-side"><section class="panel"><h2>Your desk cat</h2><iframe src="${catUrl}" title="Desk cat" style="width:100%;height:560px;border:0;border-radius:18px;background:#241812" allow="autoplay"></iframe><p class="hint">Needs the cat server running on this computer.</p></section></aside></div>`;
+  return `${heading("Your desk, looked after.", "A real lamp and a cat who notices when you drift.")}<div class="chat-layout"><section class="chat-shell" aria-label="Desk lamp"><div class="chat-header"><span class="device-icon">${icon("spark")}</span><div><strong>Desk lamp</strong><small>Real lamp · ESP32 infrared · Not simulated</small></div></div><div class="messages" role="log" aria-live="polite" id="desk-log"><div class="message"><div class="bubble">Try “red focus”, “white light”, “dim it” or “brighter”. I press the real lamp.</div><small>Ukkei</small></div></div><div class="prompts">${DESK_BUTTONS.map(([a, l]) => `<button data-desk="${a}">${l}</button>`).join("")}</div><form class="chat-form" id="desk-form"><input name="message" placeholder="Ask about your desk lamp…" autocomplete="off" maxlength="300" aria-label="Message to Ukkei about the desk lamp" required><button type="submit" aria-label="Send message">${icon("send")}</button></form><p class="chat-disclaimer">Only five lamp buttons can run: red, white, dim, bright, on/off.</p></section><aside class="chat-side"><section class="panel" id="focus-panel"><h2>Focus session</h2><p class="quiet">Loading…</p></section><section class="panel"><h2>Your desk cat</h2><iframe src="${catUrl}" title="Desk cat" style="width:100%;height:560px;border:0;border-radius:18px;background:#241812" allow="autoplay"></iframe><p class="hint">Needs the cat server running on this computer.</p></section></aside></div>`;
+}
+// Focus session panel: start or stop from here, watch the score from the cat's camera.
+const fmtMin = (ms) => { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+function focusPanelHtml(f) {
+  const watchUrl = `${location.protocol}//${location.hostname}:3000/watch`;
+  if (!f.online)
+    return `<h2>Focus session</h2><p class="quiet">The cat server is not running on this computer.</p>`;
+  const status = !f.active ? "No session running." : !f.watching ? "Waiting for the focus watcher. Open it and press Start." : f.status === "focused" ? "You are focused." : f.status === "lost" ? "You lost focus. The cat is angry." : "Drifting…";
+  const stats = f.active
+    ? `<div class="prompts" style="margin:10px 0"><span><b>${fmtMin(f.elapsedMs)}</b> time</span><span><b>${f.focusedPct}%</b> focused</span><span><b>${f.distractions}</b> distractions</span></div>`
+    : "";
+  const events = (f.events || []).length ? `<ul class="quiet" style="padding-left:18px;margin:8px 0">${f.events.map((e) => `<li>${esc(e.text)}</li>`).join("")}</ul>` : "";
+  const hist = (f.history || []).length ? `<h3 style="margin-top:12px">Earlier today</h3><ul class="quiet" style="padding-left:18px">${f.history.map((h) => `<li>${h.minutes} min, ${h.focusedPct}% focused, ${h.distractions} distractions</li>`).join("")}</ul>` : "";
+  return `<h2>Focus session</h2><p class="quiet">${status}</p>${stats}${events}<div class="form-actions"><button class="btn" data-focus="${f.active ? "stop" : "start"}">${f.active ? "End session" : "Start focus session"}</button><a class="text-link" href="${watchUrl}" target="_blank" rel="noopener">Open the focus watcher ↗</a></div>${hist}`;
+}
+let focusTimer = null;
+function pollFocus() {
+  clearInterval(focusTimer);
+  const panel = document.querySelector("#focus-panel");
+  if (!panel) return;
+  const tick = async () => {
+    const el = document.querySelector("#focus-panel");
+    if (!el) return clearInterval(focusTimer);
+    try {
+      const f = await (await fetch("/api/desk/focus")).json();
+      el.innerHTML = focusPanelHtml(f);
+    } catch {
+      el.innerHTML = `<h2>Focus session</h2><p class="quiet">Ukkei could not reach its server.</p>`;
+    }
+  };
+  tick();
+  focusTimer = setInterval(tick, 2000);
+  panel.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-focus]");
+    if (!b) return;
+    b.disabled = true;
+    await fetch("/api/desk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ focus: b.dataset.focus }) }).catch(() => {});
+    tick();
+  });
 }
 async function deskSend(payload) {
   const log = document.querySelector("#desk-log");
@@ -1442,6 +1481,7 @@ function bind() {
       })[el.dataset.action]?.(),
     ),
   );
+  pollFocus();
   document.querySelectorAll("[data-desk]").forEach((el) =>
     el.addEventListener("click", () => deskSend({ action: el.dataset.desk })),
   );

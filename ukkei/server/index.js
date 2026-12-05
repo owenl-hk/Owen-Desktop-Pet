@@ -1,4 +1,4 @@
-import { deskCommand } from "./desk.js";
+import { deskCommand, focusStatus } from "./desk.js";
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -344,6 +344,8 @@ export function createServer({
           }
           return;
         }
+        if (url.pathname === "/api/desk/focus" && req.method === "GET")
+          return json(200, await focusStatus());
         if (url.pathname === "/api/live/state" && req.method === "GET") {
           if (!live)
             return json(403, { error: "Live mode is not configured." });

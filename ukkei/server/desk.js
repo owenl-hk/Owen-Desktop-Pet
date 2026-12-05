@@ -22,7 +22,43 @@ export function parseDesk(message) {
   return null;
 }
 
+// Focus sessions live on the cat server; Ukkei starts and stops them and reads the score.
+export async function focusStatus() {
+  try {
+    const res = await fetch(`${CAT_URL}/api/focus`, { signal: AbortSignal.timeout(4000) });
+    return { online: true, ...(await res.json()) };
+  } catch {
+    return { online: false };
+  }
+}
+async function focusCommand(action) {
+  try {
+    const res = await fetch(`${CAT_URL}/api/focus`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new Error("refused");
+    if (action === "start") await fetch(`${CAT_URL}/api/lamp`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "white" }), signal: AbortSignal.timeout(15000) }).catch(() => {});
+    return { ok: true, action, reply: action === "start" ? "Focus session started. The cat is watching, and the lamp goes red if you drift." : "Focus session ended. Well done." };
+  } catch {
+    return { ok: false, action, reply: "The cat server is not running, so I cannot start a focus session." };
+  }
+}
+export function parseFocus(message) {
+  const m = String(message).toLowerCase();
+  if (/\b(stop|end|finish|done with)\b.*\b(focus|session|studying|study)\b|\bi(?:'?m| am) done\b/.test(m)) return "stop";
+  if (/\b(start|begin)\b.*\b(focus|session|study)|\bi(?:'?m| am) (studying|revising|working|focusing)\b|\bwatch me\b|\bfocus session\b/.test(m)) return "start";
+  return null;
+}
+
 export async function deskCommand(body) {
+  if (body?.focus === "start" || body?.focus === "stop") return focusCommand(body.focus);
+  if (typeof body?.message === "string") {
+    const f = parseFocus(body.message.slice(0, 300));
+    if (f) return focusCommand(f);
+  }
   let action = null;
   if (typeof body?.action === "string") action = ACTIONS.includes(body.action) ? body.action : null;
   else if (typeof body?.message === "string") action = parseDesk(body.message.slice(0, 300));
