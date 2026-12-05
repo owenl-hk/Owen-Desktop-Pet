@@ -9,9 +9,10 @@ const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const MOODS = ['chill', 'angry', 'staring', 'sleepy', 'yawn', 'happy', 'startled', 'swipe'];
 const LAMP = ir.BUTTONS;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp4': 'video/mp4' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.task': 'application/octet-stream', '.webp': 'image/webp' };
 
-const state = { mood: 'chill', lastLamp: null };
+const state = { mood: 'chill', lastLamp: null, attention: null };
+const MEDIAPIPE = path.join(__dirname, 'node_modules', '@mediapipe', 'tasks-vision');
 const clients = new Set();
 
 function broadcast() {
@@ -57,6 +58,14 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, state);
   }
 
+  if (req.method === 'POST' && url.pathname === '/api/attention') {
+    const b = await readBody(req);
+    const prev = state.attention && state.attention.status;
+    state.attention = { status: String(b.status || '').slice(0, 20), reason: String(b.reason || '').slice(0, 40), at: Date.now() };
+    if (prev !== state.attention.status) console.log('attention:', state.attention.status, state.attention.reason);
+    return json(res, 200, state.attention);
+  }
+
   if (req.method === 'POST' && url.pathname === '/api/lamp') {
     const { action } = await readBody(req);
     if (!LAMP.includes(action)) return json(res, 400, { error: 'action must be one of ' + LAMP.join(', ') });
@@ -74,8 +83,10 @@ const server = http.createServer(async (req, res) => {
 
   // static files
   let file = url.pathname === '/' ? '/index.html' : url.pathname;
-  const full = path.normalize(path.join(PUBLIC, file));
-  if (!full.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
+  let root = PUBLIC;
+  if (file.startsWith('/vendor/mediapipe/')) { root = MEDIAPIPE; file = file.slice('/vendor/mediapipe'.length); }
+  const full = path.normalize(path.join(root, file));
+  if (!full.startsWith(root)) { res.writeHead(403); return res.end(); }
   fs.readFile(full, (err, data) => {
     if (err) { res.writeHead(404); return res.end('not found'); }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(full)] || 'application/octet-stream' });

@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Focus watcher (Mac camera)</title>
+<style>
+  :root { --bg:#241812; --card:#33241b; --text:#f3e8d6; --lamp:#e3a64b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family: ui-rounded, -apple-system, system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 18px 48px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .sub { color:#b9a48c; margin:0 0 18px; }
+  .grid { display:grid; grid-template-columns: 260px 1fr; gap:18px; align-items:start; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+  video { width:100%; border-radius:16px; transform: scaleX(-1); background:#000; }
+  .card { background:var(--card); border-radius:16px; padding:16px; }
+  #status { font-size: 34px; font-weight: 800; margin: 0 0 4px; }
+  #detail { color:#b9a48c; min-height: 22px; margin:0 0 14px; }
+  .focused { color:#8fd16f; } .drifting { color:#f0b24a; } .away, .angry { color:#ef6b5e; }
+  label { display:flex; align-items:center; gap:10px; margin:10px 0; }
+  input[type=range] { flex:1; }
+  button { font:inherit; font-weight:700; padding:11px 16px; border:0; border-radius:12px; background:#4a3427; color:var(--text); cursor:pointer; margin:4px 6px 4px 0; }
+  button.primary { background: var(--lamp); color: var(--bg); }
+  button:active { transform: scale(.97); }
+  .small { font-size: 13px; color:#b9a48c; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Focus watcher</h1>
+  <p class="sub">Runs on the Mac. The video never leaves this computer.</p>
+  <div class="grid">
+    <div><video id="cam" autoplay playsinline muted></video><p class="small" id="load">Starting camera…</p></div>
+    <div class="card">
+      <p id="status">Not started</p>
+      <p id="detail"></p>
+      <button class="primary" id="start">Start focus session</button>
+      <button id="stop">Stop</button>
+      <button id="calib">Calibrate (look at the screen)</button>
+      <label>Cat gets angry after <b id="nv">4</b> s <input type="range" id="n" min="2" max="15" value="4"></label>
+      <label><input type="checkbox" id="auto" checked> Change the desk lamp automatically (red when drifting, white when back)</label>
+      <p class="small">Demo backup, if the camera misbehaves:</p>
+      <button id="simdrift">Simulate drift</button>
+      <button id="simfocus">Simulate focus</button>
+    </div>
+  </div>
+</main>
+<script type="module">
+import { FaceLandmarker, FilesetResolver } from '/vendor/mediapipe/vision_bundle.mjs';
+
+const $ = (id) => document.getElementById(id);
+const video = $('cam'), statusEl = $('status'), detailEl = $('detail'), loadEl = $('load');
+const post = (url, body) => fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) }).catch(() => {});
+
+let landmarker = null, running = false, sim = null;
+let base = { yaw: 0.5, pitch: 0.55 };
+let driftSince = null, focusSince = null, angry = false, lastPost = 0;
+
+$('n').oninput = () => { $('nv').textContent = $('n').value; };
+
+async function setup() {
+  const files = await FilesetResolver.forVisionTasks('/vendor/mediapipe/wasm');
+  const make = (delegate) => FaceLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: '/vendor/face_landmarker.task', delegate },
+    runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true,
+  });
+  try { landmarker = await make('GPU'); } catch (e) { landmarker = await make('CPU'); }
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+  video.srcObject = stream;
+  await video.play();
+  loadEl.textContent = 'Camera ready.';
+  requestAnimationFrame(loop);
+}
+
+// Where is the face pointing? Nose position between the cheeks (yaw) and between forehead and chin (pitch).
+function pose(lm) {
+  const nose = lm[1], left = lm[234], right = lm[454], top = lm[10], chin = lm[152];
+  return {
+    yaw: (nose.x - left.x) / (right.x - left.x),
+    pitch: (nose.y - top.y) / (chin.y - top.y),
+  };
+}
+function score(blend, name) { const c = blend.find((b) => b.categoryName === name); return c ? c.score : 0; }
+
+let lastT = 0, lastAnalysis = null;
+function analyse() {
+  if (sim) return { ok: sim === 'focus', reason: sim === 'focus' ? 'simulated focus' : 'simulated drift' };
+  const now = performance.now();
+  if (now - lastT < 100 || video.readyState < 2) return lastAnalysis;   // about 10 checks a second
+  lastT = now;
+  const res = landmarker.detectForVideo(video, now);
+  if (!res.faceLandmarks.length) return (lastAnalysis = { ok: false, reason: 'no face in view' });
+  const lm = res.faceLandmarks[0], bl = res.faceBlendshapes[0].categories;
+  const closed = (score(bl, 'eyeBlinkLeft') + score(bl, 'eyeBlinkRight')) / 2;
+  const p = pose(lm);
+  lastAnalysis = { yaw: p.yaw, pitch: p.pitch, closed };
+  if (closed > 0.55) return Object.assign(lastAnalysis, { ok: false, reason: 'eyes closed' });
+  if (Math.abs(p.yaw - base.yaw) > 0.14) return Object.assign(lastAnalysis, { ok: false, reason: 'looking sideways' });
+  if (p.pitch - base.pitch > 0.12) return Object.assign(lastAnalysis, { ok: false, reason: 'looking down' });
+  return Object.assign(lastAnalysis, { ok: true, reason: 'eyes on screen' });
+}
+
+function lamp(a) { if ($('auto').checked) post('/api/lamp', { action: a }); }
+
+function loop() {
+  requestAnimationFrame(loop);
+  if (!running || !landmarker) return;
+  const a = analyse();
+  if (!a) return;
+  const t = performance.now(), limit = Number($('n').value) * 1000;
+
+  if (a.ok) {
+    driftSince = null;
+    if (focusSince === null) focusSince = t;
+    if (angry && t - focusSince > 2500) {           // back on task for 2.5 s: calm down
+      angry = false; post('/api/mood', { mood: 'chill' }); lamp('white');
+    }
+    statusEl.textContent = angry ? 'Calming down…' : 'Focused'; statusEl.className = angry ? 'drifting' : 'focused';
+    detailEl.textContent = a.reason;
+  } else {
+    focusSince = null;
+    if (driftSince === null) driftSince = t;
+    const left = Math.max(0, limit - (t - driftSince));
+    if (!angry && left === 0) {
+      angry = true; post('/api/mood', { mood: 'angry' }); lamp('red');
+    }
+    statusEl.textContent = angry ? 'Lost focus' : 'Drifting…'; statusEl.className = angry ? 'angry' : 'drifting';
+    detailEl.textContent = angry ? a.reason + '. The cat is angry.' : a.reason + '. Cat gets angry in ' + (left / 1000).toFixed(1) + ' s';
+  }
+  if (t - lastPost > 1000) {
+    lastPost = t;
+    post('/api/attention', { status: a.ok ? 'focused' : (angry ? 'lost' : 'drifting'), reason: a.reason });
+  }
+}
+
+$('start').onclick = () => {
+  running = true; angry = false; driftSince = focusSince = null;
+  post('/api/mood', { mood: 'chill' }); lamp('white');
+  statusEl.textContent = 'Watching…'; detailEl.textContent = '';
+};
+$('stop').onclick = () => {
+  running = false; angry = false; statusEl.textContent = 'Stopped'; statusEl.className = ''; detailEl.textContent = '';
+  post('/api/mood', { mood: 'chill' });
+};
+$('calib').onclick = async () => {
+  detailEl.textContent = 'Look at the screen for 2 seconds…';
+  const ys = [], ps = [];
+  const t0 = performance.now();
+  while (performance.now() - t0 < 2000) {
+    await new Promise((r) => setTimeout(r, 100));
+    if (lastAnalysis && lastAnalysis.yaw !== undefined) { ys.push(lastAnalysis.yaw); ps.push(lastAnalysis.pitch); }
+    if (!running) { const r = landmarker.detectForVideo(video, performance.now()); if (r.faceLandmarks.length) { const p = pose(r.faceLandmarks[0]); lastAnalysis = Object.assign({}, p); } }
+  }
+  if (ys.length) { base = { yaw: ys.reduce((a, b) => a + b) / ys.length, pitch: ps.reduce((a, b) => a + b) / ps.length }; detailEl.textContent = 'Calibrated.'; }
+  else detailEl.textContent = 'No face seen. Sit in front of the camera and try again.';
+};
+$('simdrift').onclick = () => { sim = 'drift'; if (!running) $('start').click(); };
+$('simfocus').onclick = () => { sim = 'focus'; if (!running) $('start').click(); };
+
+setup().catch((e) => { loadEl.textContent = 'Camera or model problem: ' + e.message; post('/api/attention', { status: 'error', reason: String(e.message).slice(0, 40) }); });
+</script>
+</body>
+</html>
